@@ -1,0 +1,555 @@
+{
+  "id": "m06",
+  "numero": 6,
+  "titolo": "Scelta del modello e costi",
+  "domini": [
+    "d5"
+  ],
+  "intro": "Impari a spiegare un comportamento a partire dalla meccanica della generazione (token, sampling, thinking, effort), a scegliere il tier giusto rispetto al vincolo dichiarato e a pianificare i cambi di modello. Poi approfondisci il prompt caching e la diagnosi dei costi. Il dominio pesa il 12% dell'esame (circa 7 domande) e contiene molte trappole: flagship-everywhere, cache-the-volatile, batch-for-interactive.",
+  "lezioni": [
+    {
+      "id": "m06-l1",
+      "titolo": "Meccanica della generazione: token, sampling, thinking, effort",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#51-generation-mechanics",
+      "corpo": "## Perché partire dalla meccanica\nMolte domande del dominio 5 (12% dell'esame, circa 7 domande) descrivono un comportamento osservato e ti chiedono di spiegarlo: «perché due esecuzioni identiche danno risposte diverse?», «perché la richiesta riceve un 400 dopo il cambio di modello?», «perché la bolletta è salita anche se le risposte sono corte?». Per rispondere ti servono quattro concetti: token, sampling, thinking ed effort.\n\n## Token e context window\nIl **token** è l'unità con cui il modello legge e scrive, e anche l'unità di fatturazione: paghi i token in input e quelli in output, con prezzi diversi. La **context window** (finestra di contesto) limita *input e output insieme*: un prompt enorme lascia meno spazio alla risposta. `max_tokens` è il tetto che imposti tu sull'output della singola risposta, ed è un limite rigido.\n\nNon stimare i token contando le parole: per misurare un prompt prima di inviarlo esiste l'endpoint di **token counting** (`client.messages.count_tokens(...)`), che restituisce quanti token in input consumerebbe la richiesta.\n\n## Sampling: perché l'output non è deterministico\nIl modello genera il testo scegliendo token da una distribuzione di probabilità: questo è il **sampling** (campionamento). Conseguenza: lo stesso input può produrre output diversi. È un comportamento normale, non un bug.\n\nIn passato si provava a ridurre la variabilità con i parametri `temperature`, `top_p` e `top_k`. Sui modelli più recenti questa strada è chiusa: valori non di default di questi parametri ricevono un errore **400**. E a partire dalla versione dell'API `2026-10-21`, includere `temperature`, `top_p` o `top_k` a qualunque valore produce un 400 su tutti i modelli.\n\n> ⚠️ Trappola d'esame: «imposta `temperature` a 0 per avere risposte identiche e test stabili». Non è un piano di determinismo, e sui modelli recenti la richiesta viene rifiutata. La risposta giusta è progettare i test per la variabilità (behavioral check, percentuali di successo, modulo 5).\n\nEsempio reale: aggiorni l'agente mail→calendario a un modello nuovo e tutte le chiamate falliscono con 400. Nel codice c'era ancora `temperature=0.2` copiato da un tutorial vecchio. Non è un guasto del modello: è la tua richiesta (livello integrazione) che usa un parametro non più accettato.\n\n## Thinking: il ragionamento prima della risposta\nCon il **thinking** il modello ragiona per iscritto prima di rispondere, in blocchi di tipo `thinking` che precedono il testo finale. Migliora i risultati su problemi complessi (calcoli, debugging, task agentici in più passi).\n\nSui modelli attuali il thinking è **adattivo** (adaptive thinking): è il modello a decidere, richiesta per richiesta, se e quanto ragionare. Si attiva con `thinking: {\"type\": \"adaptive\"}`; sui modelli Claude 5 e successivi è già attivo di default. La vecchia forma con un budget fisso (`thinking: {\"type\": \"enabled\", \"budget_tokens\": N}`) appartiene ai modelli precedenti, ed è rifiutata da quelli più nuovi.\n\nDue fatti economici da ricordare:\n\n- i token di thinking sono **fatturati come output** e contano dentro `max_tokens`, anche quando il testo del ragionamento non ti viene restituito (su molti modelli recenti il campo `thinking` arriva vuoto di default, ma lo paghi lo stesso);\n- se `max_tokens` è troppo basso, il ragionamento può consumare il budget e la risposta si interrompe con `stop_reason: \"max_tokens\"`.\n\n## Effort: quanto lavoro mettere nella risposta\n**Effort** (`output_config.effort`) è il controllo principale di quanto il modello ragiona e spende. Valori: `low`, `medium`, `high`, `xhigh`, `max` (non tutti i modelli li supportano tutti). Influenza *tutti* i token dell'output: thinking, testo e chiamate a strumenti. A effort basso il modello fa meno chiamate a strumenti e risponde in modo più asciutto.\n\nIl **default cambia da modello a modello**: sulla maggior parte è `high`, ma per esempio su Claude Opus 5.5 e Claude Haiku 5.5 è `medium`. Per questo conviene impostarlo sempre in modo esplicito, altrimenti un cambio di modello cambia anche quanto spendi.\n\n```python\nresponse = client.messages.create(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=16000,                       # tetto rigido: thinking + testo\n    thinking={\"type\": \"adaptive\"},          # il modello decide quanto ragionare\n    output_config={\"effort\": \"low\"},        # task semplice e ad alto volume\n    messages=[{\"role\": \"user\", \"content\": \"Categoria di questa spesa: ...\"}],\n)\n```\n\nRegola pratica: `low` per compiti semplici e ad alto volume (classificare una transazione), `high` o superiore per lavoro difficile in più passi (ricostruire il bilancio mensile incrociando tre fonti). Effort è un'indicazione, non un budget: se ti serve un tetto rigido di spesa per risposta, quello è `max_tokens`.\n\n> 💡 Cambiare l'effort *a livello di richiesta* tra una chiamata e l'altra può invalidare la prompt cache (lo vedrai nella lezione 3): in una conversazione che sfrutta la cache tienilo costante.\n\n## Fast mode\nLa **fast mode** (`speed: \"fast\"`) serve lo stesso modello con una velocità di output più alta, a un prezzo maggiorato, solo sui modelli che la supportano. Ha senso per percorsi in cui la latenza è il vincolo principale, non come risparmio.\n\n> 🔧 Prova pratica: esegui la stessa richiesta di classificazione con effort `low` e `high` e confronta `usage.output_tokens`. Poi prova ad aggiungere `temperature=0` e osserva l'errore.\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| Token | Unità di testo, di contesto e di fatturazione |\n| Context window | Limite di input più output di una richiesta |\n| `max_tokens` | Tetto rigido sull'output, thinking incluso |\n| Sampling | Scelta probabilistica dei token: causa la non determinazione |\n| Adaptive thinking | Il modello decide se e quanto ragionare |\n| `budget_tokens` | Budget fisso di thinking dei modelli precedenti |\n| Effort | `output_config.effort`: quanto lavoro e quanti token spendere |\n| Fast mode | Output più veloce a prezzo maggiorato |\n| Token counting | Endpoint che misura i token di una richiesta prima di inviarla |",
+      "punti_chiave": [
+        "I token sono l'unità di contesto e di fatturazione; la context window comprende input e output.",
+        "Il sampling rende l'output non deterministico; i modelli recenti rifiutano temperature, top_p e top_k.",
+        "Adaptive thinking: il modello decide quanto ragionare; i token di thinking si pagano come output.",
+        "Effort (`output_config.effort`) regola quanto il modello lavora; il default cambia tra modelli, impostalo.",
+        "`max_tokens` è il tetto rigido, effort è un'indicazione."
+      ],
+      "quiz": [
+        {
+          "id": "m06-l1-q1",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Dopo il passaggio a un modello recente, tutte le chiamate del tuo agente ricevono un errore 400. Il codice passa `temperature=0.2`. Qual è la spiegazione più probabile?",
+          "opzioni": [
+            "Il modello è sovraccarico e serve un retry con backoff",
+            "I modelli recenti rifiutano valori non di default dei parametri di sampling",
+            "`temperature` va spostata dentro `output_config`",
+            "Il prompt supera la context window del nuovo modello"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Sui modelli più recenti `temperature`, `top_p` e `top_k` con valori non di default producono un 400; si rimuove il parametro. Un sovraccarico darebbe 529, non esiste `temperature` in `output_config`, e un prompt troppo lungo darebbe un errore diverso, non legato al parametro."
+        },
+        {
+          "id": "m06-l1-q2",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Una risposta con adaptive thinking si interrompe con `stop_reason: \"max_tokens\"`, anche se il testo visibile è breve. Perché?",
+          "opzioni": [
+            "Il thinking non conta nei token, quindi è un errore del server",
+            "L'effort era troppo basso e il modello si è fermato",
+            "I token di thinking contano dentro `max_tokens` e hanno consumato il budget",
+            "La cache ha troncato l'output"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Il ragionamento si paga come output e consuma `max_tokens`, anche se non lo vedi: va alzato il limite. Non è un errore del server, un effort basso riduce il ragionamento invece di causare il troncamento, e la cache non tocca l'output."
+        },
+        {
+          "id": "m06-l1-q3",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Devi classificare 50.000 transazioni al giorno in 12 categorie. Quale configurazione di generazione è più sensata come punto di partenza?",
+          "opzioni": [
+            "Effort `low` con un formato di risposta stretto, validato sulle eval",
+            "Effort `max` per ridurre al minimo gli errori",
+            "Thinking con `budget_tokens` fisso molto alto",
+            "`temperature` 0 per avere risultati identici"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Un compito semplice e ad alto volume si presta a effort basso e output stretto, confermati dalle eval. `max` spreca token, `budget_tokens` è la forma dei modelli precedenti e viene rifiutata dai più recenti, `temperature` 0 non garantisce il determinismo ed è rifiutata."
+        },
+        {
+          "id": "m06-l1-q4",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Hai migrato da un modello Opus precedente a Claude Opus 5.5 senza impostare l'effort, e le risposte su problemi complessi sono diventate meno approfondite. Qual è la causa più probabile?",
+          "opzioni": [
+            "Opus 5.5 non supporta il thinking",
+            "Il default di effort su Opus 5.5 è `medium`, più basso di quello precedente",
+            "La cache conserva le risposte del vecchio modello",
+            "Opus 5.5 richiede `temperature` più alta per ragionare"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "I default di effort differiscono tra modelli: su Opus 5.5 è `medium`, mentre gli Opus precedenti usavano `high`. Per questo va impostato in modo esplicito. Il thinking è attivo, la cache non conserva le risposte e la temperatura non regola il ragionamento."
+        }
+      ]
+    },
+    {
+      "id": "m06-l2",
+      "titolo": "Scegliere il tier e pianificare i rilasci",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#52-tier-selection-and-release-planning",
+      "corpo": "## Tre classi di modelli\n| Classe | Ottimizza | Scegli quando |\n|---|---|---|\n| Opus | Ragionamento più difficile, lavoro agentico lungo | Un errore costa molto e il volume è basso |\n| Sonnet | Equilibrio tra capacità, costo e latenza | È il default sensato in produzione |\n| Haiku | Costo e latenza minimi | Compiti delimitati ad alto volume: classificazione, routing, estrazione |\n\nUna regola risolve molte domande: **compito delimitato e ad alto volume → classe Haiku; ragionamento complesso → classe Opus.** In mezzo, e quando non sai ancora, parti da Sonnet e ti sposti sulla base delle eval.\n\n## Il vincolo che comanda\nMolti scenari d'esame contengono un **binding constraint**, il vincolo non negoziabile: «la risposta deve arrivare entro 1 secondo», «il budget mensile è fisso», «gli errori in questa pratica hanno conseguenze legali». Prima di ottimizzare qualunque altra cosa, rispetti quel vincolo.\n\nEsempi:\n\n- L'agente mail→calendario deve classificare 20.000 mail al giorno in «invito / non invito», con latenza bassa. Compito delimitato, volume alto: classe Haiku, con effort basso.\n- L'agente finanza deve proporre un ribilanciamento del portafoglio una volta al mese, e una proposta sbagliata costa soldi veri. Volume minimo, errore costoso: classe Opus.\n- Un chatbot di assistenza generica senza vincoli particolari: Sonnet come punto di partenza.\n\n> ⚠️ Trappola d'esame: *flagship-everywhere*. «Usa il modello più potente per tutto, così la qualità è massima.» Ignora costo e latenza e quasi sempre viola il vincolo dichiarato. L'opposto è altrettanto sbagliato: scendere di tier senza prove che la qualità regga.\n\n## Routing: più modelli invece di uno\nSu larga scala il **routing** batte la scelta di un solo modello. Un modello veloce ed economico fa il triage di tutte le richieste e gestisce quelle semplici; solo la parte difficile viene inoltrata (escalation) a un modello più capace.\n\n```python\ndef gestisci(mail):\n    triage = classifica_con_haiku(mail)          # economico, su tutto il traffico\n    if triage[\"tipo\"] == \"non_invito\":\n        return None\n    if triage[\"ambiguo\"]:                        # solo la fetta difficile\n        return estrai_evento(mail, model=\"claude-sonnet-5-5\")\n    return estrai_evento(mail, model=\"claude-haiku-5-5\")\n```\n\nSe il 90% delle mail è banale, paghi il modello più costoso solo sul 10%. Il criterio per decidere cosa è «difficile» va validato con la suite di valutazione, non indovinato.\n\n## Pianificare i rilasci: i modelli cambiano\nI modelli vengono aggiornati e, col tempo, ritirati. Un sistema in produzione deve essere pronto. Le quattro pratiche da conoscere:\n\n1. **Fissa l'ID del modello** (pinning) nella configurazione, invece di affidarti a «l'ultimo disponibile». Così il comportamento non cambia sotto i tuoi piedi.\n2. **Mantieni una regression suite** (modulo 5) che rappresenti i casi reali.\n3. **Esegui la suite sul nuovo modello prima di passare.** Confronta qualità per categoria, costi (`usage`) e latenza.\n4. **Tieni d'occhio il calendario delle deprecazioni**, così il ritiro di un modello non arriva come un'interruzione di servizio.\n\nPerché il punto 3 è indispensabile? Perché un nuovo modello può differire in modi che solo un test rivela. Due esempi concreti, verificati sulla documentazione attuale:\n\n- i modelli più recenti rifiutano `temperature`, `top_p` e `top_k` con un 400: se il tuo codice li passa ancora, il cambio rompe tutte le chiamate;\n- il default di effort può cambiare: Claude Opus 5.5 usa `medium` dove i modelli Opus precedenti usavano `high`. Se non lo imposti in modo esplicito, il passaggio cambia qualità e costo senza che tu abbia toccato il codice.\n\n> 💡 Il pinning dell'ID va insieme alla configurazione come codice: l'ID del modello vive in un file versionato, così un cambio di modello è una modifica revisionabile, testata e reversibile.\n\n## Mettere insieme le decisioni\nUn processo sensato per la scelta del modello:\n\n1. leggi il vincolo dominante (latenza, budget, criticità);\n2. parti dal tier bilanciato o da quello che il vincolo impone;\n3. misura sulla suite di valutazione;\n4. sposta verso il basso le parti dove la qualità regge, verso l'alto quelle dove non regge;\n5. a volume alto, valuta il routing.\n\n> 🔧 Prova pratica: prendi 50 mail del tuo golden set e misura accuratezza, token e latenza con Haiku e Sonnet. Su quali categorie Haiku regge? Quella è la fetta da instradare al modello economico.\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| Tier | Classe di modello: Opus, Sonnet, Haiku |\n| Binding constraint | Il vincolo che non si può violare (latenza, budget, criticità) |\n| Routing | Smistare le richieste tra modelli diversi |\n| Escalation | Inoltrare la parte difficile a un modello più capace |\n| Model pinning | Fissare l'ID esatto del modello nella configurazione |\n| Deprecation | Annuncio del ritiro futuro di un modello |\n| Regression suite | Test da rieseguire prima di ogni cambio di modello |",
+      "punti_chiave": [
+        "Alto volume e compito delimitato: Haiku. Ragionamento complesso ed errore costoso: Opus. Default: Sonnet.",
+        "Rispetta prima il binding constraint dello scenario.",
+        "Su larga scala il routing con escalation batte un modello unico.",
+        "Fissa l'ID del modello e riesegui la regression suite prima di ogni cambio.",
+        "Segui il calendario delle deprecazioni."
+      ],
+      "quiz": [
+        {
+          "id": "m06-l2-q1",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Un sistema deve instradare 2 milioni di ticket al giorno verso uno di 8 reparti, con una latenza sotto i 500 ms. Quale classe di modello scegli come base?",
+          "opzioni": [
+            "Opus, per minimizzare gli errori di instradamento",
+            "Sonnet, perché è il default di produzione",
+            "Un modello diverso per ogni reparto",
+            "Haiku, perché è un compito delimitato ad alto volume con vincolo di latenza"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Compito delimitato, volume altissimo e latenza stretta: classe Haiku, poi validata dalle eval. Opus violerebbe latenza e budget (flagship-everywhere); Sonnet non è la scelta guidata dal vincolo; un modello per reparto non ha senso per un singolo compito di routing."
+        },
+        {
+          "id": "m06-l2-q2",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Il tuo codice usa sempre «l'ultimo modello disponibile». Un aggiornamento cambia il comportamento delle risposte in produzione senza preavviso. Quale pratica avrebbe evitato il problema?",
+          "opzioni": [
+            "Fissare l'ID del modello e rieseguire la regression suite prima di ogni cambio",
+            "Impostare `temperature` a 0",
+            "Aumentare `max_tokens`",
+            "Usare sempre il tier più alto"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il pinning dell'ID rende il cambio una decisione esplicita, da validare con la regression suite. Temperatura, `max_tokens` e tier non impediscono che il modello cambi sotto di te."
+        },
+        {
+          "id": "m06-l2-q3",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Il 92% delle mail che arrivano all'agente è banale, l'8% è ambiguo e richiede un ragionamento più fine. Come riduci i costi senza perdere qualità sui casi difficili?",
+          "opzioni": [
+            "Tutto su Haiku, accettando gli errori sull'8%",
+            "Tutto su Opus, perché la qualità viene prima",
+            "Triage con un modello economico ed escalation dell'8% ambiguo a un modello più capace",
+            "Tutto su Sonnet con effort `max`"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Il routing paga il modello più capace solo sulla fetta difficile. Le altre opzioni scelgono un unico modello: o sacrificano qualità sui casi difficili, o pagano troppo su quelli banali."
+        }
+      ]
+    },
+    {
+      "id": "m06-l3",
+      "titolo": "Prompt caching: come funziona",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#53-prompt-caching",
+      "corpo": "## L'idea\nMolte richieste ripetono lo stesso inizio: le definizioni degli strumenti, un prompt di sistema lungo, un documento di riferimento. Il **prompt caching** conserva la forma già elaborata di questo prefisso stabile, così le chiamate successive non devono rielaborarlo. Ottieni due vantaggi: costi più bassi sulla parte ripetuta e latenza minore.\n\n## L'economia della cache\nI prezzi sono espressi come moltiplicatori del prezzo base dei token in input:\n\n| Operazione | Costo |\n|---|---|\n| Scrittura in cache, durata 5 minuti (default) | 1,25 volte il prezzo base |\n| Scrittura in cache, durata 1 ora | 2 volte il prezzo base |\n| Lettura dalla cache (cache hit) | 0,1 volte il prezzo base (su alcuni modelli recenti anche meno) |\n\nLa cache ha una durata (**TTL**, time to live): 5 minuti di default, oppure 1 ora con `\"ttl\": \"1h\"`. Ogni lettura **rinnova** la durata senza costi aggiuntivi. Quindi un prefisso usato almeno una volta ogni cinque minuti resta in cache indefinitamente al prezzo della sola lettura.\n\nFacciamo un conto senza prezzi assoluti. Il prompt di sistema dell'agente finanza più le definizioni degli strumenti fanno 10.000 token, e arrivano 1.000 richieste in un'ora, distribuite in modo regolare. Senza cache paghi 1.000 × 10.000 token a prezzo pieno. Con la cache paghi una scrittura (1,25 × 10.000) e poi 999 letture a 0,1: sulla parte ripetuta risparmi circa il 90%. Se invece arrivassero 3 richieste al giorno a ore di distanza, ogni volta la cache sarebbe scaduta e pagheresti sempre la scrittura, cioè il 25% *in più*: la cache conviene solo se il prefisso viene riletto entro la sua durata.\n\n## È un match sul prefisso\nQuesto è il concetto che spiega quasi tutti i problemi. La cache confronta il prompt **dall'inizio**, nell'ordine fisso in cui la richiesta viene composta:\n\n1. `tools` (definizioni degli strumenti)\n2. `system` (prompt di sistema)\n3. `messages` (la conversazione)\n\nQualunque cambiamento, anche di un solo byte, in un punto del prefisso invalida tutto ciò che viene dopo. Cambiare una descrizione di uno strumento invalida tutta la cache; cambiare il prompt di sistema invalida system e messaggi; aggiungere un messaggio lascia valido tutto ciò che lo precede. La cache richiede segmenti identici al 100%.\n\n## Come si attiva: automatica o con breakpoint\nDue modi:\n\n- **Caching automatico**: un singolo campo `cache_control` al livello principale della richiesta. Il sistema mette il punto di cache sull'ultimo blocco memorizzabile e lo sposta in avanti man mano che la conversazione cresce. È il punto di partenza consigliato per le conversazioni a più turni.\n- **Breakpoint espliciti**: metti `cache_control` su singoli blocchi di contenuto per decidere esattamente dove finisce ogni prefisso da memorizzare. Puoi usarne **al massimo 4** per richiesta (il caching automatico, se attivo, ne occupa uno).\n\n```python\nresponse = client.messages.create(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=2000,\n    system=[{\"type\": \"text\", \"text\": REGOLE_FINANZA,            # lungo e stabile\n             \"cache_control\": {\"type\": \"ephemeral\"}}],         # fine del prefisso\n    messages=[{\"role\": \"user\", \"content\": domanda_utente}],    # cambia ogni volta\n)\n```\n\n`ephemeral` è l'unico tipo di cache supportato.\n\n## Lunghezza minima: il fallimento silenzioso\nUn prefisso troppo corto **non viene memorizzato**, e l'API non restituisce alcun errore: la richiesta viene elaborata normalmente, senza cache. La soglia dipende dal modello (secondo la documentazione attuale va da 512 a 4.096 token). Se marchi con `cache_control` un prompt di sistema di 300 token, non otterrai mai una lettura dalla cache.\n\n## Leggere i campi di usage\nL'unico modo per sapere se la cache funziona è leggere `usage` nella risposta:\n\n| Campo | Significato |\n|---|---|\n| `cache_creation_input_tokens` | Token scritti in cache in questa richiesta |\n| `cache_read_input_tokens` | Token letti dalla cache |\n| `input_tokens` | Token in input non letti né scritti in cache, cioè quelli dopo l'ultimo breakpoint |\n\nL'input totale è la somma dei tre. Se sia `cache_creation_input_tokens` sia `cache_read_input_tokens` sono a 0, la richiesta non ha usato la cache, molto spesso perché il prefisso è sotto la soglia minima.\n\n> ⚠️ Trappola d'esame: «abbiamo aggiunto `cache_control`, quindi stiamo risparmiando». Mai darlo per scontato: si verifica con `cache_read_input_tokens` sulle richieste successive alla prima.\n\n## Altri dettagli utili\n- Una voce di cache diventa disponibile solo quando la prima risposta inizia ad arrivare: se lanci 50 richieste in parallelo nello stesso istante, nessuna trova la cache. Manda la prima, poi le altre.\n- Cambiare `tool_choice`, aggiungere o togliere immagini, cambiare la configurazione del thinking o l'effort a livello di richiesta può invalidare la parte dei messaggi (e, su alcuni modelli, anche altro).\n- Il caching non cambia l'output: la risposta è la stessa che otterresti senza cache.\n- Cache diverse tra organizzazioni (e, sull'API Claude, tra workspace): non condividi la cache con nessun altro.\n\n> 🔧 Prova pratica: invia due volte di fila la stessa richiesta con un prompt di sistema lungo marcato con `cache_control` e stampa `response.usage`. Alla prima vedrai `cache_creation_input_tokens`, alla seconda `cache_read_input_tokens`.\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| Prompt caching | Riutilizzo della forma elaborata di un prefisso stabile |\n| Prefix match | La cache vale solo per un inizio identico al byte |\n| `cache_control` | Marcatore che indica dove finisce un prefisso da memorizzare |\n| Breakpoint | Punto di fine di un prefisso memorizzabile (massimo 4) |\n| TTL | Durata della cache: 5 minuti di default, 1 ora opzionale |\n| Cache write / cache read | Scrittura (1,25x o 2x) e lettura (0,1x) |\n| Automatic caching | `cache_control` al livello principale, punto di cache gestito dal sistema |",
+      "punti_chiave": [
+        "La cache è un match sul prefisso, nell'ordine tools → system → messages.",
+        "Scrittura 1,25x (5 minuti) o 2x (1 ora); lettura 0,1x o meno; ogni lettura rinnova la durata.",
+        "Massimo 4 breakpoint; il caching automatico ne gestisce uno per te.",
+        "Sotto la soglia minima del modello la cache non si attiva, senza errori.",
+        "Verifica con `cache_read_input_tokens`; `input_tokens` conta solo i token dopo l'ultimo breakpoint."
+      ],
+      "quiz": [
+        {
+          "id": "m06-l3-q1",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Hai aggiunto `cache_control` a un prompt di sistema di circa 300 token. Dopo una settimana `cache_read_input_tokens` è sempre 0 e non ci sono errori. Perché?",
+          "opzioni": [
+            "La cache funziona solo con la durata di 1 ora",
+            "Il prefisso è sotto la lunghezza minima memorizzabile, e l'API non segnala errori",
+            "`cache_control` va messo sull'ultimo messaggio utente",
+            "La cache si attiva solo con la Batches API"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Sotto la soglia minima del modello il prefisso non viene memorizzato, in silenzio. La durata di 5 minuti è valida, mettere il breakpoint sulla domanda variabile peggiorerebbe le cose, e la cache funziona anche senza batch."
+        },
+        {
+          "id": "m06-l3-q2",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "In una richiesta con strumenti, prompt di sistema e messaggi, modifichi la descrizione di uno strumento. Cosa succede alla cache?",
+          "opzioni": [
+            "Si invalida solo la parte degli strumenti",
+            "Si invalidano solo i messaggi",
+            "Nulla: gli strumenti non fanno parte della cache",
+            "Si invalida tutto, perché gli strumenti sono all'inizio del prefisso"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "L'ordine è tools → system → messages e la cache è un match sul prefisso: cambiare gli strumenti invalida tutto ciò che segue. Gli strumenti fanno parte del prefisso memorizzato."
+        },
+        {
+          "id": "m06-l3-q3",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "L'agente riceve una richiesta ogni 20 minuti circa durante la giornata, con lo stesso lungo prefisso. Con la cache da 5 minuti `cache_read_input_tokens` è sempre 0. Cosa cambi?",
+          "opzioni": [
+            "Usi la durata di 1 ora, che resta valida tra una richiesta e l'altra",
+            "Aggiungi un secondo breakpoint sulla domanda dell'utente",
+            "Riduci il prompt di sistema sotto i 500 token",
+            "Disattivi il thinking"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Con richieste ogni 20 minuti la voce da 5 minuti scade sempre; la durata di 1 ora costa di più in scrittura ma permette le letture. Un breakpoint sulla parte variabile non aiuta, accorciare il prompt rischia di scendere sotto la soglia, il thinking non c'entra con la scadenza."
+        },
+        {
+          "id": "m06-l3-q4",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "In una risposta leggi `cache_read_input_tokens: 12000`, `cache_creation_input_tokens: 0`, `input_tokens: 80`. Come interpreti questi numeri?",
+          "opzioni": [
+            "La richiesta ha usato 80 token in tutto",
+            "La cache è stata scritta per la prima volta",
+            "12.000 token sono stati letti dalla cache e 80 token, dopo l'ultimo breakpoint, sono stati elaborati normalmente",
+            "La cache non ha funzionato perché `cache_creation_input_tokens` è 0"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "`input_tokens` conta solo i token dopo l'ultimo breakpoint; il totale è la somma dei tre campi. Qui il prefisso è stato letto dalla cache. Una scrittura apparirebbe in `cache_creation_input_tokens`, che a 0 indica solo che non c'era nulla di nuovo da scrivere."
+        }
+      ]
+    },
+    {
+      "id": "m06-l4",
+      "titolo": "Prompt caching: breakpoint e cache breaker",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#53-prompt-caching",
+      "corpo": "## Dove mettere i breakpoint\nSapere che la cache esiste è metà del lavoro; l'altra metà, quella che l'esame verifica con scenari, è **posizionare i breakpoint secondo la frequenza con cui cambia il contenuto**. La regola guida: un breakpoint va sull'**ultimo blocco che resta identico** tra le richieste che vuoi far condividere.\n\nUn dettaglio tecnico spiega perché. La scrittura in cache avviene solo al breakpoint, e identifica tutto il prefisso fino a lì. Alla richiesta successiva il sistema cerca una voce scritta in precedenza: parte dal breakpoint e torna indietro, blocco per blocco, per al massimo 20 posizioni. Trova solo voci che richieste precedenti hanno *già scritto*: non scopre da solo il contenuto stabile che sta prima di un breakpoint messo male.\n\n## Strategia 1: un solo breakpoint\nIl caso più comune: strumenti e prompt di sistema stabili, domanda dell'utente variabile. Un marcatore alla fine del prompt di sistema basta. Poiché l'ordine è tools → system → messages, quel breakpoint copre anche le definizioni degli strumenti.\n\n## Strategia 2: breakpoint a strati\nQuando hai blocchi che cambiano con ritmi diversi, usi **un breakpoint per ogni ritmo di cambiamento**, dal più stabile al più volatile.\n\nEsempio con l'agente finanza: le regole generali non cambiano mai; il documento con la politica di investimento del singolo utente cambia qualche volta al giorno; la domanda cambia a ogni richiesta.\n\n```python\nsystem = [\n    {\"type\": \"text\", \"text\": REGOLE_GENERALI,              # non cambia mai\n     \"cache_control\": {\"type\": \"ephemeral\"}},              # breakpoint 1\n    {\"type\": \"text\", \"text\": politica_investimento_utente, # cambia qualche volta al giorno\n     \"cache_control\": {\"type\": \"ephemeral\"}},              # breakpoint 2\n]\nmessages = [{\"role\": \"user\", \"content\": domanda}]          # volatile: dopo i breakpoint\n```\n\nQuando la politica di un utente cambia, si invalida solo il secondo strato: il primo (regole e strumenti) continua a essere letto dalla cache. Ogni prefisso viene riusato con il suo ritmo.\n\n## Strategia 3: breakpoint mobile (rolling)\nIn una conversazione che cresce, il breakpoint si sposta in avanti con l'ultimo messaggio. A ogni turno tutto ciò che precede viene letto dalla cache e si scrive solo la parte nuova. Il **caching automatico** fa esattamente questo per te. Se un turno aggiunge molti blocchi (oltre la finestra di 20 posizioni), conviene un secondo breakpoint più indietro, così la ricerca trova comunque la scrittura precedente.\n\n## I classici errori che rompono la cache\n| Errore | Perché rompe la cache | Correzione |\n|---|---|---|\n| Timestamp o ID utente all'inizio del prompt di sistema | Il prefisso cambia a ogni richiesta | Sposta i dati variabili dopo l'ultimo breakpoint, nei messaggi |\n| Strumenti che cambiano ordine tra le chiamate | Gli strumenti sono la prima cosa del prefisso | Ordine deterministico, per esempio alfabetico |\n| Serializzazione JSON non deterministica | Chiavi in ordine diverso = byte diversi | `json.dumps(obj, sort_keys=True)` |\n| Breakpoint dopo la domanda dell'utente | Ogni prefisso è unico: paghi solo scritture | Breakpoint alla fine della parte stabile |\n\nUn esempio concreto. Nel tuo agente mail→calendario il prompt di sistema inizia con `Oggi è {datetime.now()}`. Ogni richiesta ha un prefisso diverso al secondo: la cache non viene mai letta e ogni chiamata paga la scrittura al 125%. Spostando la data in un messaggio dopo il breakpoint (o riducendola al giorno, se basta), il prefisso torna stabile.\n\n> ⚠️ Trappola d'esame: *cache-the-volatile*. Mettere in cache il contenuto che cambia a ogni richiesta, o mettere il breakpoint dopo la domanda dell'utente. Il risultato è un costo più alto di prima, perché ogni scrittura costa più dell'input normale.\n\n## Scegliere la durata\nLa durata di 5 minuti va bene quando le richieste arrivano fitte. La durata di 1 ora costa di più in scrittura (2 volte invece di 1,25), ma conviene quando tra una richiesta e l'altra passano più di 5 minuti e meno di un'ora: per esempio un utente che consulta l'agente finanza a intervalli irregolari durante una sessione, o task agentici lunghi in cui il ragionamento supera i 5 minuti.\n\n## Verificare sempre\nLa verifica è sempre la stessa: sulle richieste successive alla prima, `cache_read_input_tokens` deve essere maggiore di zero e coprire la parte stabile.\n\n```python\nr = client.messages.create(**richiesta)\nu = r.usage\nprint(u.cache_creation_input_tokens, u.cache_read_input_tokens, u.input_tokens)\nassert u.cache_read_input_tokens > 0, \"prefisso cambiato o sotto la soglia minima\"\n```\n\nSe è sempre zero, la lista di controllo è: il prefisso è identico al byte? il breakpoint è sull'ultimo blocco stabile? la parte memorizzata supera la soglia minima del modello? sono cambiati `tool_choice`, immagini, thinking o effort? le richieste arrivano entro la durata della cache?\n\n> 💡 Prompt caching e batch si sommano: anche nelle richieste in batch puoi marcare il prefisso comune.\n\n> 🔧 Prova pratica: aggiungi di proposito un timestamp all'inizio del prompt di sistema, invia due richieste e guarda `usage`. Poi spostalo nel messaggio utente e ripeti.\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| Single breakpoint | Un marcatore alla fine della parte stabile (tools + system) |\n| Layered breakpoints | Un breakpoint per ogni ritmo di cambiamento |\n| Rolling breakpoint | Breakpoint che avanza con l'ultimo messaggio della conversazione |\n| Cache breaker | Elemento variabile nel prefisso che impedisce le letture |\n| Lookback window | Le 20 posizioni in cui il sistema cerca una scrittura precedente |\n| `cache_read_input_tokens` | Il campo che conferma che la cache funziona |",
+      "punti_chiave": [
+        "Il breakpoint va sull'ultimo blocco identico tra le richieste.",
+        "Single breakpoint per tools + system; layered per ritmi di cambiamento diversi; rolling per conversazioni.",
+        "Timestamp, ID utente, strumenti riordinati e JSON non deterministico rompono la cache.",
+        "Un breakpoint dopo la domanda dell'utente fa pagare solo scritture.",
+        "Durata di 1 ora quando le richieste distano più di 5 minuti."
+      ],
+      "quiz": [
+        {
+          "id": "m06-l4-q1",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Il prompt di sistema del tuo agente inizia con «Data e ora correnti: 2026-12-09 14:32:17». La cache non viene mai letta. Qual è la correzione?",
+          "opzioni": [
+            "Passare alla durata di 1 ora",
+            "Spostare data e ora dopo l'ultimo breakpoint, per esempio nel messaggio utente",
+            "Aggiungere un quarto breakpoint alla fine dei messaggi",
+            "Usare il caching automatico invece dei breakpoint espliciti"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Il timestamp all'inizio rende ogni prefisso unico: va spostato dopo la parte stabile. Una durata più lunga non aiuta se il prefisso cambia, altri breakpoint su contenuto variabile scrivono senza mai leggere, e il caching automatico soffre dello stesso problema."
+        },
+        {
+          "id": "m06-l4-q2",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Il prompt contiene regole fisse, un documento di policy per cliente che cambia poche volte al giorno e la domanda dell'utente. Dove metti i breakpoint?",
+          "opzioni": [
+            "Uno solo, dopo la domanda dell'utente",
+            "Uno solo, all'inizio del prompt di sistema",
+            "Uno dopo le regole fisse e uno dopo il documento del cliente, con la domanda dopo entrambi",
+            "Nessuno: con contenuti misti la cache non conviene"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Breakpoint a strati: uno per ogni ritmo di cambiamento, dal più stabile al più volatile. Dopo la domanda ogni prefisso sarebbe unico; all'inizio non coprirebbe nulla; la cache conviene proprio quando parti grandi si ripetono."
+        },
+        {
+          "id": "m06-l4-q3",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Le chiamate sono identiche ma la cache si rompe a caso. Scopri che gli strumenti vengono costruiti da un dizionario e serializzati in ordine variabile. Cosa fai?",
+          "opzioni": [
+            "Rendi deterministici ordine e serializzazione, per esempio ordinando le chiavi",
+            "Aumenti il numero di breakpoint a 4",
+            "Passi alla durata di 1 ora",
+            "Sposti gli strumenti dentro il prompt di sistema"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Byte diversi nel prefisso rompono il match: ordine e serializzazione devono essere stabili. Più breakpoint o una durata più lunga non rendono identico un prefisso che cambia; spostare gli strumenti nel testo non elimina la variabilità e peggiora la definizione dei tool."
+        }
+      ]
+    },
+    {
+      "id": "m06-l5",
+      "titolo": "Diagnosticare e ridurre i costi",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#54-diagnosing-cost",
+      "corpo": "## Prima i dati, poi la leva\nDavanti a una bolletta alta la reazione istintiva è «passiamo a un modello più economico». L'esame premia l'approccio opposto: **leggi i dati di utilizzo, trova la voce che domina il costo, scegli la leva corrispondente e stima l'effetto** prima di applicarla.\n\nI dati da guardare sono nei campi `usage` di ogni risposta (che dovresti già registrare, modulo 5): `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, aggregati per tipo di richiesta, modello e funzionalità.\n\n## La tabella voce → leva\n| Voce dominante | Leva |\n|---|---|\n| Input ripetuto (stesso prompt di sistema, strumenti, documenti) | Prompt caching, con breakpoint posizionati secondo il ritmo di cambiamento |\n| Lavoro in blocco che nessuno aspetta | Message Batches API: sconto del 50% |\n| Output lunghi o ragionamento profondo su compiti semplici | Effort più basso, istruzioni più strette sulla lunghezza |\n| Tutte le richieste sul tier più alto | Instradare il traffico facile verso un tier più economico, supportato dalle eval |\n| Contesto gonfio in sessioni lunghe | Potare, compattare, riassumere |\n\n## Le leve una per una\n**Caching.** Se l'input domina e una parte grande è identica tra le richieste, è la prima leva. Stima: quota di input ripetuto × frequenza delle letture entro la durata della cache. Sulla parte memorizzata e letta paghi una frazione (0,1 volte o meno) del prezzo base.\n\n**Batch.** La **Message Batches API** elabora richieste in modo asincrono, con risultati disponibili entro 24 ore, a metà prezzo. È perfetta per il riepilogo notturno di tutte le mail della giornata o la ricategorizzazione mensile delle transazioni. Non va bene per niente di interattivo.\n\n> ⚠️ Trappola d'esame: *batch-for-interactive*. «Usa il batch per abbattere i costi del chatbot.» Un utente che aspetta una risposta non può attendere un'elaborazione asincrona. Il batch si usa solo dove nessuno aspetta.\n\n**Effort e lunghezza.** Se domina l'output, chiediti se il compito ne ha bisogno. Classificare una transazione non richiede un ragionamento profondo: effort `low` e un formato di risposta stretto (solo la categoria, in JSON) riducono drasticamente `output_tokens`. Ricorda che il thinking si paga come output anche quando non lo vedi.\n\n**Routing verso un tier più economico.** Se tutto passa dal modello più costoso, una parte del traffico probabilmente non ne ha bisogno. Ma questa leva **cambia il comportamento**, quindi va supportata da evidenze: esegui la suite di valutazione sul modello più economico e sposta solo le categorie in cui la qualità regge.\n\n**Contesto.** In sessioni lunghe ogni turno rimanda tutta la storia: l'input cresce a ogni messaggio. Potare risultati di strumenti vecchi, compattare o riassumere riduce l'input di tutte le richieste successive.\n\n## L'ordine conta: il downgrade per ultimo\nCaching e batch **non cambiano l'output**: la risposta è la stessa, cambia solo quanto la paghi. Cambiare tier o abbassare l'effort invece **cambiano il comportamento** del sistema. Per questo l'ordine corretto è: prima le leve che non toccano la qualità, poi quelle che la toccano, e queste solo con l'evidenza delle eval.\n\n> ⚠️ Trappola d'esame: «I costi sono alti: passiamo subito da Opus a Haiku.» Senza aver guardato `usage`, senza caching né batch e senza eval è la risposta sbagliata anche se ridurrebbe i costi.\n\n## Un caso completo\nL'agente mail→calendario costa troppo. I dati di una settimana dicono:\n\n- l'85% dei token è input; il prompt di sistema più gli strumenti fanno 12.000 token e sono identici in ogni richiesta; `cache_read_input_tokens` è sempre 0;\n- il 30% delle richieste viene dal riepilogo notturno, che nessuno legge prima del mattino;\n- tutto gira sul tier più alto.\n\nRagionamento:\n\n1. La voce dominante è l'input ripetuto e la cache non funziona. Controlli il prompt: inizia con un timestamp. Lo sposti e metti un breakpoint alla fine del prompt di sistema. Effetto atteso: sulla parte ripetuta, la maggior parte delle richieste paga 0,1 invece di 1.\n2. Il riepilogo notturno passa alla Batches API: metà prezzo su quel 30%.\n3. Solo dopo, con la suite di valutazione, verifichi se la classificazione «invito / non invito» regge su un tier più economico, e in caso positivo instradi lì quella parte.\n\nStima, verifica con `usage` dopo il rilascio, confronta con la previsione.\n\n## Misurare invece di stimare\nPer sapere quanti token consuma un prompt prima di inviarlo usa l'endpoint di **token counting** invece di contare parole o caratteri. È utile per valutare l'impatto di un prompt più lungo, per controllare di superare la soglia minima della cache e per stimare il costo di un batch.\n\n> 🔧 Prova pratica: esporta una giornata di `usage` del tuo agente e calcola la quota di input, output, cache write e cache read. Quale riga della tabella voce → leva ti riguarda?\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| Cost driver | La voce che domina la spesa |\n| `usage` | Campi di conteggio token in ogni risposta |\n| Message Batches API | Elaborazione asincrona entro 24 ore con sconto del 50% |\n| Routing | Mandare il traffico facile a un tier più economico |\n| Downgrade | Passare a un tier inferiore: cambia il comportamento, va per ultimo |\n| Token counting endpoint | Misura i token di una richiesta senza eseguirla |",
+      "punti_chiave": [
+        "Leggi `usage` e trova la voce dominante prima di scegliere la leva.",
+        "Input ripetuto: caching. Lavoro che nessuno aspetta: batch al 50%.",
+        "Output alto su compiti semplici: effort più basso e formato stretto.",
+        "Il downgrade di tier cambia il comportamento: va per ultimo e con evidenze dalle eval.",
+        "Misura i prompt con il token counting endpoint invece di stimare."
+      ],
+      "quiz": [
+        {
+          "id": "m06-l5-q1",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Ogni notte generi i riepiloghi di 30.000 conversazioni, letti dal team il mattino dopo. Quale leva riduce il costo senza cambiare la qualità?",
+          "opzioni": [
+            "Passare a un tier più economico",
+            "Abbassare l'effort a `low`",
+            "Usare la Message Batches API, con lo sconto del 50%",
+            "Usare la fast mode"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Lavoro in blocco che nessuno aspetta: batch, a metà prezzo e con la stessa qualità. Tier ed effort cambiano il comportamento e richiedono eval; la fast mode costa di più ed è pensata per la latenza."
+        },
+        {
+          "id": "m06-l5-q2",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "I dati di `usage` mostrano che l'80% della spesa viene dall'input, e 15.000 token di prompt e strumenti sono identici in ogni richiesta. Qual è la prima leva?",
+          "opzioni": [
+            "Prompt caching, con il breakpoint alla fine della parte stabile",
+            "Passare subito a un modello più piccolo",
+            "Abbassare `max_tokens`",
+            "Spostare tutto sulla Batches API, compreso il chatbot"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Input ripetuto dominante: la leva è il caching, che non cambia l'output. Il downgrade va per ultimo e con eval; `max_tokens` limita l'output, non l'input; il batch non va bene per richieste interattive."
+        },
+        {
+          "id": "m06-l5-q3",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Il CFO chiede di ridurre i costi passando subito tutto da Opus a Haiku. Non avete ancora caching, batch né una suite di valutazione. Qual è la risposta migliore?",
+          "opzioni": [
+            "Procedere, perché Haiku costa meno",
+            "Procedere solo per il traffico notturno",
+            "Rifiutare qualsiasi riduzione dei costi",
+            "Analizzare `usage`, applicare prima caching e batch e valutare il downgrade solo con evidenze dalle eval"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Caching e batch non cambiano il comportamento, il downgrade sì: va per ultimo e richiede evidenze. Procedere subito è la trappola del downgrade senza dati; rifiutare tutto ignora leve sicure."
+        }
+      ]
+    }
+  ],
+  "flashcard": [
+    {
+      "fronte": "Perché `temperature=0` non è un piano di determinismo?",
+      "retro": "Il sampling rende l'output variabile per natura e i modelli recenti rifiutano valori non di default di temperature/top_p/top_k con un 400 (dalla versione API 2026-10-21, qualunque valore, su tutti i modelli)."
+    },
+    {
+      "fronte": "Adaptive thinking: come si attiva e cosa si paga?",
+      "retro": "`thinking: {\"type\": \"adaptive\"}` (già attivo di default sui modelli Claude 5 e successivi). I token di thinking si pagano come output e contano in `max_tokens`."
+    },
+    {
+      "fronte": "Livelli di effort e differenza con `max_tokens`",
+      "retro": "`low`, `medium`, `high`, `xhigh`, `max` in `output_config.effort`. Effort è un'indicazione su quanto lavorare; `max_tokens` è il tetto rigido."
+    },
+    {
+      "fronte": "Regola rapida per il tier",
+      "retro": "Compito delimitato ad alto volume: Haiku. Ragionamento complesso con errore costoso: Opus. Default di produzione: Sonnet. Rispetta prima il vincolo dichiarato."
+    },
+    {
+      "fronte": "Quattro pratiche di release planning",
+      "retro": "Fissare l'ID del modello, mantenere una regression suite, eseguirla sul nuovo modello prima del cambio, seguire il calendario delle deprecazioni."
+    },
+    {
+      "fronte": "Costi del prompt caching",
+      "retro": "Scrittura 1,25x (5 minuti) o 2x (1 ora) del prezzo base di input; lettura 0,1x (su alcuni modelli recenti meno). Ogni lettura rinnova la durata."
+    },
+    {
+      "fronte": "Ordine del prefisso e invalidazione",
+      "retro": "tools → system → messages. Un cambiamento invalida quel livello e tutto ciò che segue. Massimo 4 breakpoint per richiesta."
+    },
+    {
+      "fronte": "Come verifichi che la cache funziona?",
+      "retro": "`usage.cache_read_input_tokens` > 0 sulle richieste successive. Se anche `cache_creation_input_tokens` è 0, il prefisso probabilmente è sotto la soglia minima."
+    },
+    {
+      "fronte": "Single, layered, rolling breakpoint",
+      "retro": "Single: fine di tools + system. Layered: un breakpoint per ritmo di cambiamento. Rolling: il breakpoint avanza con l'ultimo messaggio (lo fa il caching automatico)."
+    },
+    {
+      "fronte": "Ordine delle leve di costo",
+      "retro": "Prima leggi `usage`; poi caching e batch (non cambiano l'output); poi effort e routing; il downgrade di tier per ultimo e solo con evidenze dalle eval."
+    }
+  ],
+  "quiz_modulo": [
+    {
+      "id": "m06-qm-q1",
+      "dominio": "d5",
+      "tipo": "multipla",
+      "domanda": "Quali di questi elementi, se posti all'inizio del prompt di sistema, impediscono le letture dalla cache? Scegli 2 risposte.",
+      "opzioni": [
+        "Un timestamp aggiornato a ogni richiesta",
+        "Le regole di comportamento fisse dell'agente",
+        "L'ID dell'utente che sta facendo la richiesta",
+        "La descrizione stabile del dominio applicativo",
+        "Un elenco di esempi che non cambia mai"
+      ],
+      "corrette": [
+        0,
+        2
+      ],
+      "spiegazione": "Timestamp e ID utente cambiano tra richieste e rendono il prefisso unico. Regole fisse, descrizione stabile ed esempi invariati sono esattamente il contenuto che conviene memorizzare."
+    },
+    {
+      "id": "m06-qm-q2",
+      "dominio": "d5",
+      "tipo": "singola",
+      "domanda": "Un chatbot di assistenza ha risposte troppo lente per gli utenti. Un collega propone la Message Batches API per ridurre i costi. Cosa rispondi?",
+      "opzioni": [
+        "Va bene, perché il batch dimezza i costi",
+        "Va bene, se si usa anche la cache",
+        "Non va bene: il batch è asincrono e adatto solo a lavoro che nessuno aspetta",
+        "Va bene se si alza `max_tokens`"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "Il batch elabora in modo asincrono, quindi non serve per richieste interattive (batch-for-interactive). Lo sconto e la cache non cambiano il fatto che l'utente non può aspettare; `max_tokens` è irrilevante."
+    },
+    {
+      "id": "m06-qm-q3",
+      "dominio": "d5",
+      "tipo": "singola",
+      "domanda": "Una richiesta ha `cache_creation_input_tokens: 0` e `cache_read_input_tokens: 0`, nonostante il `cache_control`. È la seconda richiesta identica in un minuto. Qual è la causa più probabile?",
+      "opzioni": [
+        "La durata della cache è scaduta",
+        "La parte marcata è sotto la soglia minima di token del modello",
+        "La cache è condivisa con un'altra organizzazione",
+        "Il modello non supporta il caching"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Entrambi i campi a zero indicano che non c'è stata né scrittura né lettura: tipicamente il prefisso è troppo corto. In un minuto la cache da 5 minuti non scade, le cache non sono mai condivise tra organizzazioni, e il caching è supportato sui modelli attivi."
+    },
+    {
+      "id": "m06-qm-q4",
+      "dominio": "d5",
+      "tipo": "multipla",
+      "domanda": "Stai migrando a un nuovo modello. Quali azioni riducono il rischio? Scegli 2 risposte.",
+      "opzioni": [
+        "Eseguire la regression suite sul nuovo modello prima del cambio",
+        "Puntare a un alias «ultimo modello» per ricevere gli aggiornamenti in automatico",
+        "Impostare l'effort in modo esplicito invece di affidarsi al default",
+        "Aggiungere `temperature=0` per rendere confrontabili i risultati",
+        "Passare a tutto il traffico in un'unica volta per evitare configurazioni miste"
+      ],
+      "corrette": [
+        0,
+        2
+      ],
+      "spiegazione": "La regression suite rivela differenze di qualità e parametri rifiutati; impostare l'effort evita che il cambio di default cambi costi e comportamento. Un alias «ultimo» toglie controllo, `temperature` viene rifiutata dai modelli recenti, e un passaggio in blocco senza test aumenta il rischio."
+    },
+    {
+      "id": "m06-qm-q5",
+      "dominio": "d5",
+      "tipo": "singola",
+      "domanda": "Le risposte di un compito di estrazione semplice costano molto in output, anche se il JSON finale è breve. Quale leva provi per prima?",
+      "opzioni": [
+        "Abbassare l'effort e stringere il formato di risposta, verificando la qualità con le eval",
+        "Attivare il prompt caching sul prompt di sistema",
+        "Passare alla fast mode",
+        "Aumentare `max_tokens`"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "Output alto su un compito semplice indica ragionamento o verbosità superflui: effort più basso e formato stretto. La cache riduce l'input, non l'output; la fast mode costa di più; alzare `max_tokens` non riduce la spesa."
+    },
+    {
+      "id": "m06-qm-q6",
+      "dominio": "d5",
+      "tipo": "singola",
+      "domanda": "Un assistente di ricerca legale deve analizzare contratti complessi; ne arrivano 20 al giorno e un errore ha conseguenze serie. Quale classe di modello è adatta?",
+      "opzioni": [
+        "Haiku, per contenere i costi",
+        "Haiku con effort `max`",
+        "Un routing che manda tutto a Haiku tranne i casi segnalati dagli utenti",
+        "Opus, perché il volume è basso e l'errore è costoso"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "Basso volume ed errore costoso indicano la classe Opus. Haiku è pensato per compiti delimitati ad alto volume; affidarsi alle segnalazioni degli utenti significa scoprire gli errori dopo il danno."
+    },
+    {
+      "id": "m06-qm-q7",
+      "dominio": "d5",
+      "tipo": "singola",
+      "domanda": "In una conversazione lunga con l'agente, ogni turno rimanda tutta la storia. Vuoi che i turni precedenti vengano letti dalla cache senza gestire tu i marcatori. Cosa usi?",
+      "opzioni": [
+        "Un breakpoint fisso sul primo messaggio",
+        "Il caching automatico, con `cache_control` al livello principale della richiesta",
+        "La durata di 1 ora senza breakpoint",
+        "La Batches API"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Il caching automatico sposta il punto di cache sull'ultimo blocco memorizzabile a ogni turno: è il breakpoint mobile. Un breakpoint fisso sul primo messaggio non copre la storia che cresce; la durata da sola non attiva la cache; il batch non c'entra con una conversazione interattiva."
+    },
+    {
+      "id": "m06-qm-q8",
+      "dominio": "d5",
+      "tipo": "singola",
+      "domanda": "Vuoi sapere quanti token consumerà un nuovo prompt di sistema prima di distribuirlo, anche per capire se supera la soglia minima della cache. Cosa usi?",
+      "opzioni": [
+        "Una stima basata sul numero di parole",
+        "Una richiesta di prova con `max_tokens=1`",
+        "L'endpoint di token counting",
+        "La dashboard dei costi del mese precedente"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "L'endpoint di token counting misura i token di una richiesta senza eseguirla. Le parole non corrispondono ai token, una richiesta di prova costa e genera comunque, la dashboard storica non conosce il prompt nuovo."
+    },
+    {
+      "id": "m06-qm-q9",
+      "dominio": "d5",
+      "tipo": "singola",
+      "domanda": "Due test identici dell'agente producono risposte formulate in modo diverso, entrambe corrette. Come spieghi il comportamento?",
+      "opzioni": [
+        "È un bug del modello da segnalare",
+        "La cache restituisce versioni diverse della risposta",
+        "Il thinking adattivo è disattivato",
+        "È la normale non determinazione del sampling: i test vanno progettati per la variabilità"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "Lo stesso input può produrre output diversi per via del sampling: è atteso. Non è un bug, la cache non modifica l'output, e lo stato del thinking non spiega la variabilità di formulazione."
+    }
+  ]
+}

@@ -1,0 +1,391 @@
+{
+  "id": "m05",
+  "numero": 5,
+  "titolo": "Valutazione, test e debug",
+  "domini": [
+    "d4"
+  ],
+  "intro": "Impari a costruire una valutazione che misura davvero l'obiettivo (golden set, regression test, behavioral check, giudici LLM calibrati) e a diagnosticare un guasto dandogli un nome e trovando il livello in cui nasce. Il dominio pesa il 10% dell'esame (circa 6 domande), con molti scenari in cui la risposta sbagliata è «ritenta» o «confronta le stringhe».",
+  "lezioni": [
+    {
+      "id": "m05-l1",
+      "titolo": "Progettare una valutazione",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#41-designing-an-evaluation",
+      "corpo": "## Misura l'obiettivo, non un'approssimazione\nUna **evaluation** (eval) è un insieme ripetibile di casi e controlli che ti dice se il sistema fa quello che deve. Il primo errore tipico è misurare qualcosa di comodo invece dell'obiettivo dichiarato. Se l'obiettivo del tuo agente mail→calendario è «creare l'evento giusto, con data e ora corrette», misurare quanto è fluente il riassunto della mail non ti dice niente: ti serve sapere se l'evento creato coincide con quello atteso.\n\nAll'esame il dominio pesa il 10% (circa 6 domande). Le domande partono quasi sempre da uno scenario («il team vuole sapere se il nuovo prompt è migliore») e ti chiedono quale eval costruire o quale metrica sia difendibile.\n\n## Il golden set\nIl **golden set** è la raccolta di input con l'output corretto noto, oppure con una rubrica (rubric) che descrive cosa rende buona una risposta. Tre regole per costruirlo bene:\n\n1. **Prendi gli input dal traffico reale.** Le mail che scrivi tu per fare test sono troppo pulite. Le mail vere hanno inoltri, firme lunghe, date scritte come «giovedì prossimo» o «il 3/4» (3 aprile o 4 marzo?).\n2. **Includi i casi difficili e quelli rari.** Una mail che *annulla* un appuntamento, un invito con fuso orario diverso, una newsletter che contiene una data ma non è un invito. Sono pochi in produzione ma sono quelli che fanno danni.\n3. **Tienilo stabile e versionato.** Il golden set è il metro: se cambia a ogni esecuzione, non puoi confrontare due versioni del prompt.\n\nPer l'agente finanza, un golden set potrebbe essere 150 transazioni reali (anonimizzate) con la categoria corretta assegnata a mano, più 20 casi ostici: rimborsi, addebiti in valuta, pagamenti divisi.\n\n## Regression test\nUn **regression test** riesegue il golden set (o una parte) a ogni cambiamento di prompt, di modello, di strumenti. Lo scopo è evitare la situazione classica: correggi il caso delle date in formato americano e, senza accorgertene, rompi cinque casi che prima funzionavano. Senza regression suite te ne accorgi dai reclami degli utenti; con una suite te ne accorgi prima del rilascio.\n\n> 💡 Ogni bug trovato in produzione diventa un nuovo caso del golden set. Così lo stesso errore non può tornare senza che la suite lo segnali.\n\n## Behavioral check: asserzioni su struttura e fatti chiave\nL'output di un modello varia tra un'esecuzione e l'altra anche con lo stesso input (lo vedrai nel modulo 6: è una proprietà del sampling). Per questo **non si confronta mai l'intera risposta come stringa**: un test che si aspetta esattamente «Ho creato l'evento Riunione budget il 12 marzo alle 10:00.» fallirebbe per una virgola.\n\nSi scrivono invece **behavioral check**, asserzioni su ciò che conta davvero:\n\n```python\ndef check_evento(risposta, atteso):\n    ev = json.loads(risposta)                      # 1. è JSON valido?\n    assert ev[\"start\"] == atteso[\"start\"]           # 2. data e ora giuste?\n    assert ev[\"timezone\"] == \"Europe/Rome\"          # 3. fuso corretto?\n    assert \"budget\" in ev[\"title\"].lower()          # 4. il titolo contiene il fatto chiave\n```\n\nAltri esempi di asserzioni comportamentali: è stato chiamato lo strumento giusto (`create_event` e non `send_email`), la citazione della fonte è presente, la risposta dice «non trovato» quando l'informazione manca, nessun campo obbligatorio è vuoto. Sono controlli deterministici, economici e stabili.\n\n> ⚠️ Trappola d'esame: tra le opzioni troverai spesso «confronta l'output con la risposta attesa carattere per carattere». È sbagliata per un sistema LLM: produce falsi fallimenti continui e spinge il team a ignorare la suite.\n\n## Gestire la non determinazione\nPoiché lo stesso input può dare output diversi, un singolo passaggio non basta per dire che un caso «passa». Le pratiche difendibili sono:\n\n- eseguire i casi critici più volte e misurare la **percentuale** di successo;\n- confrontare due versioni del prompt sullo **stesso** golden set, nello stesso momento;\n- considerare significativa una differenza solo se è più grande della variazione che osservi rieseguendo la stessa versione.\n\n## Metriche che puoi difendere\nUn'accuratezza unica del 92% sembra buona. Ma se scomponi per categoria potresti scoprire che le mail di annullamento hanno il 40% di accuratezza e sono nascoste dentro la media perché rare. L'**accuratezza per categoria** (o per *slice*, fetta di dati) rende visibile il punto debole.\n\n| Categoria | Casi | Accuratezza |\n|---|---|---|\n| Inviti semplici | 120 | 98% |\n| Date relative («giovedì prossimo») | 40 | 88% |\n| Annullamenti | 15 | 40% |\n| Totale | 175 | 92% |\n\nCon questa tabella la decisione è ovvia: il prossimo lavoro è sugli annullamenti, non sul prompt in generale.\n\n> 🔧 Prova pratica: prendi 30 mail reali dal tuo agente, annota a mano l'evento atteso, scrivi tre asserzioni comportamentali e calcola l'accuratezza per categoria. Poi cambia una frase del prompt e riesegui: quante categorie si muovono?\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| Evaluation (eval) | Insieme ripetibile di casi e controlli che misura la qualità |\n| Golden set | Input reali con output corretto o rubrica noti |\n| Rubric | Criteri espliciti per giudicare una risposta |\n| Regression test | Riesecuzione della suite a ogni cambiamento per evitare peggioramenti |\n| Behavioral check | Asserzione su struttura o fatti chiave, non sull'intera stringa |\n| Slice / per-category accuracy | Accuratezza calcolata per sottoinsieme di casi |",
+      "punti_chiave": [
+        "Misura l'obiettivo dichiarato, non un'approssimazione comoda.",
+        "Il golden set viene dal traffico reale e include casi difficili e rari.",
+        "La regression suite si riesegue a ogni cambio di prompt o modello.",
+        "Mai confrontare l'intera risposta come stringa: usa behavioral check.",
+        "Riporta l'accuratezza per categoria, non solo un numero aggregato."
+      ],
+      "quiz": [
+        {
+          "id": "m05-l1-q1",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Il tuo team scrive test che confrontano la risposta del modello con una stringa attesa. I test falliscono in modo casuale circa una volta su tre, anche senza modifiche al codice. Qual è la correzione migliore?",
+          "opzioni": [
+            "Impostare `temperature` a 0 per rendere l'output identico",
+            "Sostituire il confronto con asserzioni su struttura e fatti chiave",
+            "Rieseguire ogni test fino a tre volte e considerarlo passato se riesce una volta",
+            "Allungare il prompt con l'esempio esatto della risposta attesa"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "L'output varia tra esecuzioni, quindi si verificano struttura e fatti chiave (JSON valido, data giusta, strumento chiamato). `temperature` a 0 non garantisce il determinismo e sui modelli recenti non è nemmeno accettata; ritentare nasconde i problemi; un esempio nel prompt non elimina la variabilità."
+        },
+        {
+          "id": "m05-l1-q2",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Devi costruire il golden set per l'agente che crea eventi dalle mail. Quale fonte di input è la più adatta?",
+          "opzioni": [
+            "Mail reali (anonimizzate) dal traffico, inclusi casi rari come annullamenti e fusi orari diversi",
+            "Mail scritte dal team per coprire i casi principali in modo pulito",
+            "Mail generate da un modello con un prompt che chiede varietà",
+            "Le prime 50 mail della casella, senza selezione"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il golden set va preso dal traffico reale e deve includere i casi difficili e rari. Le mail scritte a mano sono troppo pulite, quelle generate non riflettono la distribuzione reale, un campione non selezionato rischia di non contenere i casi critici."
+        },
+        {
+          "id": "m05-l1-q3",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Un nuovo prompt porta l'accuratezza complessiva dal 90% al 93%. Prima di rilasciarlo, cosa controlli?",
+          "opzioni": [
+            "Che il nuovo prompt sia più corto del precedente",
+            "Che l'accuratezza complessiva resti sopra il 93% in una seconda esecuzione",
+            "Che un giudice LLM preferisca le nuove risposte",
+            "L'accuratezza per categoria, per vedere se qualche slice è peggiorata"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Un numero aggregato può nascondere un peggioramento in una categoria rara. Lunghezza del prompt e preferenza di un giudice non dicono nulla su quella slice; ripetere la stessa metrica aggregata non risolve il problema."
+        }
+      ]
+    },
+    {
+      "id": "m05-l2",
+      "titolo": "LLM-as-judge e calibrazione",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#41-designing-an-evaluation",
+      "corpo": "## Quando le asserzioni non bastano\nAlcune qualità non si verificano con un `assert`: un riassunto è fedele alla mail? La spiegazione di una spesa anomala è utile e corretta? Per queste si usa un **LLM-as-judge**: un modello che valuta l'output di un altro (o dello stesso) secondo una rubrica.\n\nÈ uno strumento potente perché scala: valutare a mano 2.000 riassunti richiede giorni, un giudice automatico minuti. Ma ha una condizione precisa, che l'esame verifica quasi sempre: **un giudice è affidabile solo dopo essere stato calibrato su dati etichettati da persone**.\n\n## Come si calibra un giudice\n1. **Etichetta a mano un campione.** Prendi per esempio 100 output e fai assegnare a persone competenti il giudizio secondo la rubrica (buono/non buono, o un punteggio per criterio).\n2. **Fai giudicare lo stesso campione al modello.**\n3. **Misura l'accordo.** In quanti casi giudice e persone dicono la stessa cosa? Guarda anche *dove* non sono d'accordo.\n4. **Correggi la rubrica dove il giudice sbaglia.** Spesso il problema è un criterio vago («la risposta è utile?») che il giudice interpreta diversamente da te. Rendilo concreto («la risposta indica importo, data e controparte della spesa?»).\n5. **Ripeti** finché l'accordo è sufficiente per lo scopo, e ricontrolla periodicamente: se cambi il modello giudice o la rubrica, la calibrazione va rifatta.\n\n> ⚠️ Trappola d'esame: un'opzione dirà «usa un modello più potente come giudice, così i punteggi sono affidabili». Un giudice non calibrato resta un'ipotesi, per quanto potente sia il modello. La risposta giusta parla di confronto con etichette umane.\n\n## I bias noti dei giudici\nI giudici automatici hanno distorsioni sistematiche. Conoscerle ti permette di riconoscerle negli scenari e di proporre la mitigazione giusta.\n\n| Bias | Cosa succede | Mitigazione |\n|---|---|---|\n| Verbosity bias | Preferisce risposte più lunghe anche se non migliori | Rubrica che premia completezza dei fatti, non lunghezza; penalità per contenuto superfluo |\n| Self-preference | Preferisce lo stile del proprio modello o famiglia | Calibrazione su etichette umane; eventualmente un giudice di famiglia diversa da confrontare |\n| Position bias | Nel confronto tra due risposte favorisce quella in una certa posizione | Valutare entrambe le permutazioni (A/B e B/A) e considerare valido solo un verdetto coerente |\n\nEsempio: confronti due versioni del prompt dell'agente finanza chiedendo al giudice «quale spiegazione è migliore, A o B?». La versione B risulta vincente nel 70% dei casi. Ma B è anche più lunga del 60% e compare sempre in seconda posizione. Prima di concludere qualcosa, inverti l'ordine e controlla la lunghezza: il vantaggio potrebbe sparire.\n\n## Progettare una rubrica che funziona\nUna buona rubrica per un giudice:\n\n- è fatta di **criteri separati** (fedeltà ai fatti, completezza, formato), ciascuno valutato a parte, invece di un voto globale;\n- descrive **cosa osservare** con esempi di risposta buona e cattiva;\n- chiede al giudice di motivare brevemente prima del verdetto, così puoi leggere *perché* ha deciso;\n- produce un output strutturato (per esempio JSON con un campo per criterio) che puoi aggregare.\n\n```json\n{\"fedelta\": 1, \"completezza\": 0, \"formato\": 1,\n \"motivazione\": \"Manca la data dell'addebito Amex.\"}\n```\n\n## Combinare i controlli\nIl sistema di valutazione maturo è a strati:\n\n1. **behavioral check deterministici** su tutto (JSON valido, strumento corretto, campi presenti): veloci e gratuiti;\n2. **giudice calibrato** sulle qualità soggettive, sugli stessi casi;\n3. **revisione umana** a campione, sia per sorvegliare il giudice sia per scoprire nuovi tipi di errore da aggiungere al golden set.\n\nTutto il pacchetto si esegue a ogni modifica di prompt o di modello, come regression suite. Il risultato si riporta per categoria, non con un numero unico.\n\n> 💡 Le eval sono anche il prerequisito delle decisioni sui costi del modulo 6: puoi passare a un modello più economico o abbassare l'effort solo se la suite dimostra che la qualità tiene.\n\n> 🔧 Prova pratica: scegli 40 riassunti prodotti dal tuo agente, etichettali tu come buoni o no, poi fai giudicare gli stessi 40 a un modello con una rubrica di 3 criteri. Calcola la percentuale di accordo e leggi i disaccordi: quale criterio va riscritto?\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| LLM-as-judge | Un modello che valuta output secondo una rubrica |\n| Calibration | Confronto del giudice con etichette umane e correzione della rubrica |\n| Human-labeled data | Esempi giudicati da persone, usati come riferimento |\n| Agreement | Quanto spesso giudice e persone concordano |\n| Verbosity bias | Preferenza per risposte lunghe |\n| Self-preference bias | Preferenza per il proprio stile |\n| Position bias | Preferenza legata all'ordine in cui le risposte sono presentate |",
+      "punti_chiave": [
+        "Un giudice LLM è affidabile solo dopo calibrazione su etichette umane.",
+        "Si misura l'accordo e si corregge la rubrica dove giudice e persone divergono.",
+        "Bias noti: verbosity, self-preference, position.",
+        "Rubriche con criteri separati e osservabili funzionano meglio di un voto globale.",
+        "Un sistema maturo combina check deterministici, giudice calibrato e revisione umana a campione."
+      ],
+      "quiz": [
+        {
+          "id": "m05-l2-q1",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Il team usa un LLM-as-judge per valutare la fedeltà dei riassunti. Nessuno ha mai verificato i suoi giudizi. Qual è il primo passo per potersi fidare dei punteggi?",
+          "opzioni": [
+            "Usare come giudice il modello più potente disponibile",
+            "Chiedere al giudice di essere più severo nella rubrica",
+            "Confrontare i giudizi con un campione etichettato da persone e correggere la rubrica dove non concordano",
+            "Far giudicare ogni risposta tre volte e fare la media"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Un giudice è affidabile solo se calibrato su etichette umane. Un modello più potente, più severità o la media di più giudizi non dicono se il giudice misura quello che intendi tu."
+        },
+        {
+          "id": "m05-l2-q2",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Confrontando due versioni A e B, il giudice preferisce sempre la risposta mostrata per seconda. Che bias è, e come lo mitighi?",
+          "opzioni": [
+            "Position bias: valuti entrambe le permutazioni e accetti solo verdetti coerenti",
+            "Verbosity bias: accorci entrambe le risposte prima del confronto",
+            "Self-preference: cambi famiglia di modello giudice",
+            "Non è un bias: la seconda risposta è semplicemente migliore"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Favorire una posizione è il position bias; si mitiga invertendo l'ordine. Il verbosity bias riguarda la lunghezza, la self-preference lo stile del proprio modello; un vantaggio legato sempre alla posizione non dimostra che una risposta sia migliore."
+        },
+        {
+          "id": "m05-l2-q3",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "La tua rubrica chiede al giudice «la spiegazione della spesa è utile?» e l'accordo con le etichette umane è basso. Qual è la correzione più efficace?",
+          "opzioni": [
+            "Aggiungere altri esempi etichettati senza toccare la rubrica",
+            "Sostituire il criterio vago con criteri osservabili separati, per esempio importo, data e controparte presenti",
+            "Chiedere al giudice un punteggio da 1 a 100 invece di sì/no",
+            "Passare a un giudice di un'altra famiglia di modelli"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Un basso accordo nasce spesso da un criterio vago: renderlo concreto e scomporlo allinea giudice e persone. Più esempi senza cambiare la rubrica non chiariscono il criterio; una scala più fine non lo rende più chiaro; cambiare modello non risolve un criterio ambiguo."
+        }
+      ]
+    },
+    {
+      "id": "m05-l3",
+      "titolo": "Diagnosticare un guasto",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#42-diagnosing-a-failure",
+      "corpo": "## Prima il nome del guasto, poi il livello\nQuando qualcosa va storto, la tentazione è cambiare il prompt a caso o aggiungere un retry. L'approccio che l'esame premia è in due passi: **dai un nome al tipo di guasto** (failure mode) e poi **individua il livello** in cui nasce: la tua richiesta, il budget di token, l'output del modello o l'infrastruttura.\n\n## I sei failure mode\n| Failure mode | Come si presenta | Causa tipica | Correzione tipica |\n|---|---|---|---|\n| Hallucination | Contenuto sicuro di sé ma non supportato dalle fonti | Nessun grounding, o il modello non ha il permesso di dire «non trovato» | Fornire le fonti, chiedere citazioni, autorizzare esplicitamente «non trovato» |\n| Refusal | `stop_reason: \"refusal\"` | La richiesta attiva un classificatore di sicurezza | Riformulare o instradare diversamente la richiesta |\n| Under-acting | Il modello risponde a memoria invece di chiamare lo strumento | Descrizione dello strumento debole, istruzioni poco chiare | Migliorare la descrizione del tool e dire quando usarlo |\n| Context loss | Istruzioni iniziali dimenticate in sessioni lunghe | Contesto gonfio | Potare, compattare, riassumere |\n| Format drift | La forma dell'output cambia tra esecuzioni | Nessuno schema imposto | Structured outputs più parsing difensivo |\n| Inconsistent output | Stesso input, risposte diverse | Normale non determinazione, o prompt ambiguo | Disambiguare il prompt; progettare i test per la variabilità |\n\nEsempio con l'agente mail→calendario: l'utente chiede «quando ho il dentista?» e l'agente risponde «martedì alle 15» senza aver interrogato il calendario. È **under-acting**: il modello aveva lo strumento `list_events` ma non l'ha usato. Correggere il prompt di sistema con «rispondi in modo preciso» non serve; serve rendere chiaro nella descrizione dello strumento che le domande sugli impegni richiedono di consultarlo.\n\n## I livelli: integrazione, modello, infrastruttura\n| Sintomo | Livello | Prima mossa |\n|---|---|---|\n| Errore 4xx o schema rifiutato | Integrazione: la tua richiesta | Correggere la richiesta (non ritentarla uguale) |\n| Output tagliato a metà | Integrazione: budget di token | Controllare `stop_reason`; se è `max_tokens`, alzare il limite o usare lo streaming |\n| Richiesta valida, contenuto sbagliato o inventato | Output del modello | Stringere il prompt, dare fonti, aggiungere esempi |\n| Formato giusto a volte, rotto altre | Output del modello | Structured outputs e parsing difensivo |\n| Risposte 429 o 529 | Infrastruttura | Backoff esponenziale e retry |\n\nDue dettagli che compaiono spesso. Primo: un 400 significa che *la tua* richiesta è sbagliata (campo non valido, ruoli non alternati, parametro non supportato): ritentarla identica produce lo stesso errore. Secondo: un output troncato non è un'allucinazione né un bug del modello. Il campo `stop_reason` uguale a `max_tokens` ti dice che il limite di token in uscita è finito prima della risposta. Ricorda che, con il thinking attivo, anche il ragionamento consuma `max_tokens`.\n\n> ⚠️ Trappola d'esame: *retry-everything*. Un ciclo di retry attorno a un'allucinazione produce solo un'altra allucinazione; attorno a un 400 produce lo stesso 400. Il retry è la risposta giusta solo per errori transitori di infrastruttura (429, 529, alcuni 5xx), con backoff.\n\n## Cosa registrare: la traccia completa\nPer attribuire un guasto a un livello invece di indovinare, ogni chiamata deve lasciare una traccia con:\n\n- **richiesta e risposta complete** (prompt di sistema, messaggi, parametri);\n- **conteggi di token** dal campo `usage` (input, output, cache);\n- **`stop_reason`**;\n- **ogni chiamata a strumento** con i suoi input e i suoi output (`tool_use` e `tool_result`);\n- modello usato (ID fissato) e versione del prompt.\n\nCon questa traccia, la domanda «perché l'agente finanza ha classificato un rimborso Amex come spesa?» diventa verificabile: guardi se lo strumento che legge le transazioni ha restituito il segno dell'importo, se il prompt spiegava i rimborsi, se la risposta era troncata.\n\n```python\nlog.info(\"call\", extra={\n    \"model\": resp.model, \"stop_reason\": resp.stop_reason,\n    \"usage\": resp.usage.model_dump(), \"prompt_version\": \"fin-v7\",\n    \"tool_calls\": [b.model_dump() for b in resp.content if b.type == \"tool_use\"],\n})\n```\n\n## Correggi la causa, non il sintomo\nUn esempio di ragionamento completo. Sintomo: il 5% delle risposte dell'agente finanza non si riesce a parsare come JSON. Analisi della traccia: in quei casi `stop_reason` è `end_turn` (quindi non è troncamento) e l'output contiene una frase introduttiva prima del JSON. Failure mode: **format drift**. Livello: output del modello. Correzione: imporre lo schema con structured outputs e mantenere un parsing difensivo con gestione dell'errore. Non correzione: aggiungere «rispondi SOLO in JSON!!!» in maiuscolo, oppure ritentare finché il parsing riesce.\n\n> 💡 Dopo ogni correzione aggiungi il caso al golden set della lezione precedente: la diagnosi chiude il cerchio con l'evaluation.\n\n> 🔧 Prova pratica: aggiungi al tuo agente un log strutturato con `stop_reason`, `usage` e chiamate a strumenti. Poi abbassa `max_tokens` a un valore ridicolo e osserva come cambia `stop_reason`.\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| Failure mode | Tipo di guasto: hallucination, refusal, under-acting, context loss, format drift, inconsistent output |\n| Grounding | Ancorare la risposta a fonti fornite |\n| Under-acting | Il modello non usa uno strumento che dovrebbe usare |\n| Format drift | La forma dell'output cambia tra esecuzioni |\n| `stop_reason` | Motivo per cui il modello ha smesso: `end_turn`, `max_tokens`, `tool_use`, `refusal`... |\n| Trace | Registrazione completa di richiesta, risposta, token e chiamate a strumenti |\n| Backoff | Attesa crescente tra un retry e il successivo |",
+      "punti_chiave": [
+        "Prima dai un nome al failure mode, poi trova il livello.",
+        "4xx: correggi la richiesta. Output troncato: guarda `stop_reason`.",
+        "Contenuto sbagliato con richiesta valida: è l'output del modello, intervieni su prompt e grounding.",
+        "Retry con backoff solo per errori transitori come 429 e 529.",
+        "Registra richiesta, risposta, `usage`, `stop_reason` e ogni chiamata a strumento."
+      ],
+      "quiz": [
+        {
+          "id": "m05-l3-q1",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Le risposte del tuo agente a volte si interrompono a metà frase. Il log mostra `stop_reason: \"max_tokens\"`. Qual è la diagnosi corretta?",
+          "opzioni": [
+            "Allucinazione del modello: va aggiunto grounding",
+            "Errore di infrastruttura: va aggiunto un retry con backoff",
+            "Format drift: va imposto uno schema di output",
+            "Livello integrazione: il limite di token in uscita è troppo basso per la risposta"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "`max_tokens` come `stop_reason` indica che il budget di output è finito: si alza il limite o si usa lo streaming. Non è un problema di contenuto del modello né di infrastruttura, e uno schema non risolve una risposta tagliata."
+        },
+        {
+          "id": "m05-l3-q2",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Un utente chiede all'agente «ho impegni venerdì?» e l'agente risponde senza chiamare lo strumento `list_events`, inventando un appuntamento. Quale failure mode e quale correzione?",
+          "opzioni": [
+            "Under-acting: chiarire nella descrizione dello strumento che le domande sugli impegni richiedono di consultarlo",
+            "Refusal: riformulare la richiesta dell'utente",
+            "Context loss: compattare la conversazione",
+            "Inconsistent output: rieseguire la richiesta più volte"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il modello risponde a memoria invece di usare lo strumento: è under-acting, e si corregge sulla descrizione del tool e sulle istruzioni. Non c'è un rifiuto, il contesto non è lungo, e ripetere non risolve la causa."
+        },
+        {
+          "id": "m05-l3-q3",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Una chiamata restituisce 400 `invalid_request_error`. Il collega propone di avvolgerla in un retry con backoff. Cosa rispondi?",
+          "opzioni": [
+            "Va bene, ma con al massimo tre tentativi",
+            "Va bene se il backoff è esponenziale con jitter",
+            "No: il 400 dipende dalla richiesta, va corretta; il retry serve per errori transitori come 429 e 529",
+            "No: meglio passare a un modello di un altro tier"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Un 400 indica una richiesta sbagliata: ritentarla identica dà lo stesso errore. Il retry con backoff è adatto a errori transitori di infrastruttura; cambiare tier non corregge una richiesta malformata."
+        },
+        {
+          "id": "m05-l3-q4",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Vuoi poter attribuire ogni guasto a un livello preciso. Quale insieme di dati registri per ogni chiamata?",
+          "opzioni": [
+            "Solo il testo finale della risposta e il tempo di risposta",
+            "Richiesta e risposta complete, `usage`, `stop_reason` e ogni chiamata a strumento con input e output",
+            "Il prompt di sistema e il numero di errori del giorno",
+            "Solo gli errori HTTP, perché le risposte riuscite non servono"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "La traccia completa permette di distinguere integrazione, budget, output del modello e infrastruttura. Il solo testo finale, i contatori aggregati o i soli errori HTTP non mostrano troncamenti, strumenti mancati o input sbagliati."
+        }
+      ]
+    }
+  ],
+  "flashcard": [
+    {
+      "fronte": "Golden set",
+      "retro": "Raccolta di input reali con output corretto o rubrica noti, che include casi difficili e rari. È il metro stabile per confrontare versioni."
+    },
+    {
+      "fronte": "Perché non confrontare l'intera risposta come stringa?",
+      "retro": "L'output varia tra esecuzioni: si usano behavioral check su struttura e fatti chiave (JSON valido, strumento giusto, citazione presente)."
+    },
+    {
+      "fronte": "Quando un LLM-as-judge è affidabile?",
+      "retro": "Dopo averlo calibrato su dati etichettati da persone: misuri l'accordo, correggi la rubrica dove non concorda e ricalibri se cambi giudice o rubrica."
+    },
+    {
+      "fronte": "I tre bias noti dei giudici",
+      "retro": "Verbosity (preferisce risposte lunghe), self-preference (preferisce il proprio stile), position (favorisce una posizione nel confronto)."
+    },
+    {
+      "fronte": "Perché l'accuratezza per categoria?",
+      "retro": "Un numero aggregato può nascondere una slice rara che fallisce; scomporre per categoria rende visibile dove intervenire."
+    },
+    {
+      "fronte": "I sei failure mode",
+      "retro": "Hallucination, refusal, under-acting, context loss, format drift, inconsistent output."
+    },
+    {
+      "fronte": "`stop_reason: \"max_tokens\"` significa…",
+      "retro": "Il budget di token in uscita è finito: problema di integrazione. Alza il limite o usa lo streaming; il thinking conta nel limite."
+    },
+    {
+      "fronte": "Quali errori meritano un retry?",
+      "retro": "Quelli transitori di infrastruttura, come 429 e 529, con backoff. Un 400 va corretto; un'allucinazione va corretta alla causa."
+    },
+    {
+      "fronte": "Cosa contiene una traccia completa?",
+      "retro": "Richiesta e risposta complete, `usage`, `stop_reason`, ogni chiamata a strumento con input e output, modello e versione del prompt."
+    }
+  ],
+  "quiz_modulo": [
+    {
+      "id": "m05-qm-q1",
+      "dominio": "d4",
+      "tipo": "multipla",
+      "domanda": "Stai progettando l'eval per l'agente che classifica le transazioni. Quali pratiche rendono la valutazione difendibile? Scegli 2 risposte.",
+      "opzioni": [
+        "Riportare l'accuratezza separata per categoria di transazione",
+        "Usare un giudice LLM non calibrato perché è più rapido delle persone",
+        "Rieseguire la suite a ogni cambio di prompt o di modello",
+        "Confrontare l'output con la stringa attesa carattere per carattere",
+        "Usare solo transazioni scritte a mano dal team"
+      ],
+      "corrette": [
+        0,
+        2
+      ],
+      "spiegazione": "Accuratezza per categoria e regression a ogni cambio sono pratiche difendibili. Un giudice non calibrato non è affidabile; il confronto di stringhe fallisce per la variabilità dell'output; dati scritti a mano non rappresentano il traffico reale."
+    },
+    {
+      "id": "m05-qm-q2",
+      "dominio": "d4",
+      "tipo": "singola",
+      "domanda": "Un giudice LLM assegna punteggi più alti alle risposte più lunghe, anche quando contengono dettagli superflui. Qual è l'intervento più mirato?",
+      "opzioni": [
+        "Raddoppiare il numero di casi valutati",
+        "Limitare `max_tokens` delle risposte valutate",
+        "Sostituire il giudice con il confronto esatto di stringhe",
+        "Riscrivere la rubrica perché premi i fatti richiesti e penalizzi il contenuto superfluo, poi ricalibrare"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "Il verbosity bias si corregge con una rubrica che non premia la lunghezza, verificata di nuovo sulle etichette umane. Più casi non eliminano il bias; troncare le risposte altera ciò che valuti; il confronto di stringhe non funziona per output variabili."
+    },
+    {
+      "id": "m05-qm-q3",
+      "dominio": "d4",
+      "tipo": "singola",
+      "domanda": "Il 4% delle risposte non si parsa come JSON. Nei log questi casi hanno `stop_reason: \"end_turn\"` e un testo introduttivo prima dell'oggetto. Qual è la correzione della causa?",
+      "opzioni": [
+        "Structured outputs per imporre lo schema, mantenendo un parsing difensivo",
+        "Un retry automatico finché il parsing riesce",
+        "Alzare `max_tokens` per dare più spazio alla risposta",
+        "Scrivere in maiuscolo nel prompt di rispondere solo in JSON"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "È format drift a livello di output del modello: si impone lo schema e si gestisce comunque l'errore di parsing. Il retry nasconde il problema, `max_tokens` non c'entra perché la risposta non è troncata, l'enfasi nel prompt non garantisce il formato."
+    },
+    {
+      "id": "m05-qm-q4",
+      "dominio": "d4",
+      "tipo": "multipla",
+      "domanda": "Quali di questi errori giustificano un retry con backoff? Scegli 2 risposte.",
+      "opzioni": [
+        "400 `invalid_request_error`",
+        "429 rate limit",
+        "Una risposta con contenuto inventato",
+        "529 overloaded",
+        "Una risposta con `stop_reason: \"refusal\"`"
+      ],
+      "corrette": [
+        1,
+        3
+      ],
+      "spiegazione": "429 e 529 sono condizioni transitorie dell'infrastruttura. Il 400 va corretto nella richiesta, un'allucinazione va corretta con grounding e prompt, un rifiuto si gestisce riformulando o instradando, non ripetendo."
+    },
+    {
+      "id": "m05-qm-q5",
+      "dominio": "d4",
+      "tipo": "singola",
+      "domanda": "Dopo un'ora di conversazione, l'agente smette di rispettare una regola data nel prompt di sistema («conferma sempre prima di creare un evento»). Quale failure mode è più probabile?",
+      "opzioni": [
+        "Refusal",
+        "Format drift",
+        "Context loss dovuto a un contesto gonfio",
+        "Errore di integrazione 4xx"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "Istruzioni iniziali dimenticate in una sessione lunga sono context loss; si interviene potando o compattando il contesto. Non c'è un rifiuto, non è un problema di forma dell'output, e la richiesta non è stata rifiutata dall'API."
+    },
+    {
+      "id": "m05-qm-q6",
+      "dominio": "d4",
+      "tipo": "singola",
+      "domanda": "Vuoi sapere se un nuovo prompt è davvero migliore del vecchio, dato che gli output variano tra esecuzioni. Cosa fai?",
+      "opzioni": [
+        "Esegui una volta ciascun prompt sul golden set e scegli il punteggio più alto",
+        "Esegui entrambi più volte sullo stesso golden set e consideri reale solo una differenza superiore alla variazione tra ripetizioni",
+        "Chiedi al modello quale dei due prompt preferisce",
+        "Imposti `temperature` a 0 e confronti un'esecuzione"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Con output non deterministici devi confrontare la differenza con il rumore misurato ripetendo le esecuzioni. Una sola esecuzione può ingannare, chiedere al modello non è una misura, e la temperatura non è un piano di determinismo."
+    },
+    {
+      "id": "m05-qm-q7",
+      "dominio": "d4",
+      "tipo": "singola",
+      "domanda": "Un'allucinazione nell'agente finanza riguarda un importo non presente nell'estratto conto. Un collega propone un retry automatico quando l'utente segnala l'errore. Perché è sbagliato?",
+      "opzioni": [
+        "Perché il retry costa il doppio dei token",
+        "Perché le allucinazioni sono sempre dovute a errori 5xx",
+        "Perché il retry va fatto solo dopo aver abbassato l'effort",
+        "Perché ripetere una chiamata senza grounding produce solo un'altra risposta non verificata: va corretta la causa"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "Un'allucinazione nasce dal livello di output del modello: si corregge fornendo le fonti e autorizzando il «non trovato». Il costo non è il motivo principale, le allucinazioni non dipendono da errori di server e l'effort non risolve la mancanza di grounding."
+    },
+    {
+      "id": "m05-qm-q8",
+      "dominio": "d4",
+      "tipo": "singola",
+      "domanda": "Qual è il modo migliore per evitare che un bug corretto in produzione si ripresenti in silenzio dopo una futura modifica del prompt?",
+      "opzioni": [
+        "Aggiungere il caso al golden set della regression suite",
+        "Scrivere nel prompt una nota sul bug",
+        "Annotare il bug nel README del progetto",
+        "Fissare il modello all'ultima versione disponibile"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "Un caso nella regression suite fa fallire i test se il bug ritorna. Una nota nel prompt o nel README non verifica nulla; fissare il modello è buona pratica ma non protegge da regressioni del prompt."
+    }
+  ]
+}

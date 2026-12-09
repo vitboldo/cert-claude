@@ -1,0 +1,477 @@
+{
+  "id": "m02",
+  "numero": 2,
+  "titolo": "Messages API: struttura, vision, streaming",
+  "domini": [
+    "d2"
+  ],
+  "intro": "Qui impari la meccanica della Messages API: perché è stateless, come sono fatti messaggi e content block, come leggere ogni stop_reason, come inviare immagini e file e come gestire correttamente lo streaming. Applications and Integration è il dominio più pesato dell'esame (20%, circa 12 domande valutate), e queste meccaniche compaiono in molte domande anche di altri domini.",
+  "lezioni": [
+    {
+      "id": "m02-l1",
+      "titolo": "Una API senza memoria: come è fatta una richiesta",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#21-message-structure-and-stop-reasons",
+      "corpo": "## Il punto di partenza: la Messages API è stateless\n\nLa **Messages API** è il modo base per parlare con Claude via codice: invii una richiesta HTTP con il modello, il limite di output e la conversazione, e ricevi una risposta. La proprietà più importante da capire, e che l'esame dà per scontata in molte domande, è che l'API è **stateless**: non conserva nulla tra una chiamata e l'altra.\n\nOgni volta che chiami l'API devi inviare **tutta la conversazione** che vuoi che il modello consideri. Quello che Claude \"ricorda\" è esattamente, e solo, quello che gli rimandi. Se il tuo agente mail→calendario chiede a Claude di estrarre un appuntamento e poi, in una seconda chiamata, gli chiede \"spostalo alle 16\", la seconda richiesta deve contenere anche la prima domanda e la prima risposta; altrimenti Claude non sa di quale appuntamento parli.\n\nConseguenze pratiche:\n\n- la **cronologia** della conversazione la gestisci tu (in memoria, in un database, in un file);\n- più storia rimandi, più **token di input** paghi a ogni chiamata;\n- decidere quanta storia tenere, per quanto tempo e dove salvarla è una **scelta di design** dell'applicazione (ci torneremo nel modulo 3).\n\n## La forma di una richiesta\n\n```python\nimport anthropic\n\nclient = anthropic.Anthropic()\n\nrisposta = client.messages.create(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=2048,\n    system=\"Sei un assistente che estrae appuntamenti dalle email.\",\n    messages=[\n        {\"role\": \"user\", \"content\": \"Testo della mail: ci vediamo giovedì alle 10 in sede.\"},\n    ],\n)\n```\n\nGli elementi da conoscere:\n\n| Campo | Cosa fa |\n|---|---|\n| `model` | L'ID esatto del modello |\n| `max_tokens` | Tetto rigido ai token di **output** generati |\n| `system` | Il system prompt: parametro di primo livello, non un messaggio della lista |\n| `messages` | La conversazione: lista di messaggi con `role` e `content` |\n\nI ruoli nella lista `messages` sono `user` e `assistant`, che si **alternano**, e il **primo messaggio è dello user**. Il system prompt non è un ruolo dentro `messages`: si passa a parte con `system`.\n\n> ⚠️ Trappola d'esame: sui modelli recenti (Claude 4.6 e successivi) non è supportato il *prefill*, cioè terminare la lista con un messaggio `assistant` già iniziato per \"forzare\" l'inizio della risposta. La conversazione deve terminare con un messaggio `user`; altrimenti ricevi un errore 400 `invalid_request_error`. Per imporre un formato si usano structured outputs o istruzioni nel system prompt.\n\n## Il contenuto è fatto di blocchi\n\nIl campo `content` può essere una stringa semplice oppure una **lista di content block** (blocchi di contenuto), ciascuno con un `type`. Nelle richieste trovi blocchi `text`, `image`, `document`, `tool_result`; nelle risposte trovi `text`, `tool_use` e, sui modelli che ragionano, `thinking`.\n\nQuesto è il motivo di un bug molto comune:\n\n```python\n# fragile: presume che il primo blocco sia il testo\ntesto = risposta.content[0].text\n```\n\nSui modelli attuali una risposta può **cominciare con un blocco `thinking`** (il ragionamento del modello) prima del testo, oppure contenere blocchi `tool_use`. Leggere sempre il primo blocco funziona nei test e si rompe in produzione. Il modo robusto è cercare il blocco del tipo che ti serve:\n\n```python\ntesto = next((b.text for b in risposta.content if b.type == \"text\"), None)\n```\n\n> 💡 Abituati a pensare alla risposta come a una *lista di blocchi tipizzati*, non come a \"una stringa\". Filtra sempre per `type`.\n\n## La risposta: cosa contiene oltre al testo\n\nUna risposta della Messages API include, oltre a `content`:\n\n- `stop_reason`: perché la generazione si è fermata (lo vediamo nella prossima lezione);\n- `usage`: i token di input e output consumati, utili per i costi;\n- `model` e `id`: quale modello ha risposto e l'identificativo del messaggio.\n\nPer continuare una conversazione, aggiungi la risposta come messaggio `assistant` (con il suo `content` così com'è) e poi il nuovo messaggio `user`:\n\n```python\nmessages.append({\"role\": \"assistant\", \"content\": risposta.content})\nmessages.append({\"role\": \"user\", \"content\": \"Spostalo alle 16.\"})\n```\n\n> 🔧 Prova pratica: nel tuo agente mail→calendario, cerca tutti i punti in cui leggi `content[0]`. Sostituiscili con un filtro per `type == \"text\"` e verifica che i test passino ancora.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| stateless | L'API non conserva stato tra chiamate: rimandi tu la storia |\n| messages | La lista dei turni della conversazione |\n| role | Chi parla: `user` o `assistant` |\n| system prompt | Istruzioni dell'operatore, nel parametro `system` |\n| max_tokens | Tetto rigido ai token di output |\n| content block | Elemento tipizzato del contenuto (text, image, tool_use...) |\n| thinking block | Blocco con il ragionamento del modello, può aprire la risposta |\n| prefill | Iniziare la risposta con un messaggio assistant: non supportato sui modelli recenti |",
+      "punti_chiave": [
+        "La Messages API è stateless: a ogni chiamata invii tutta la conversazione.",
+        "I messaggi alternano user e assistant, e il primo è sempre user. Il system prompt va nel parametro system.",
+        "max_tokens è un tetto rigido all'output.",
+        "Il contenuto è una lista di blocchi tipizzati: filtra per type, non leggere content[0].",
+        "Una risposta può iniziare con un blocco thinking."
+      ],
+      "quiz": [
+        {
+          "id": "m02-l1-q1",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Un chatbot risponde bene alla prima domanda, ma alla seconda (\"e quanto costa?\") non sa di quale prodotto si parli. Il codice invia a ogni chiamata solo l'ultimo messaggio dell'utente. Qual è la causa?",
+          "opzioni": [
+            "L'API è stateless e la cronologia precedente non viene rimandata",
+            "La context window del modello è troppo piccola",
+            "Manca un session_id nella richiesta per collegare le chiamate",
+            "Il system prompt non chiede al modello di ricordare la conversazione"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il modello vede solo ciò che riceve nella richiesta, quindi la storia va rimandata ogni volta. La context window non c'entra perché la storia non viene proprio inviata. La Messages API non ha un parametro di sessione che conservi la conversazione. Nessuna istruzione nel prompt può far ricordare ciò che non viene inviato."
+        },
+        {
+          "id": "m02-l1-q2",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Dopo il passaggio a un modello più recente, il codice `risposta.content[0].text` inizia a sollevare eccezioni su alcune richieste. Qual è la spiegazione più probabile?",
+          "opzioni": [
+            "La risposta può iniziare con un blocco thinking, che non ha il campo text",
+            "Il nuovo modello richiede streaming per tutte le risposte",
+            "Il nuovo modello restituisce il testo in un campo diverso da content",
+            "Il nuovo modello restituisce content come stringa invece che come lista"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Sui modelli attuali il primo blocco può essere thinking, quindi va cercato il blocco con type uguale a text. Il testo resta in content, lo streaming non è obbligatorio e content resta una lista di blocchi."
+        },
+        {
+          "id": "m02-l1-q3",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Uno sviluppatore costruisce questa lista: [{\"role\": \"system\", ...}, {\"role\": \"user\", ...}]. Cosa c'è di sbagliato?",
+          "opzioni": [
+            "Nulla: system è un ruolo valido nella lista messages",
+            "Il primo messaggio deve essere di ruolo assistant",
+            "Il ruolo system va messo come ultimo elemento della lista",
+            "Il system prompt va passato con il parametro system, non come messaggio"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Nella Messages API i ruoli dei messaggi sono user e assistant, e il system prompt è un parametro di primo livello. Il primo messaggio deve essere user, non assistant, e spostare il ruolo system in fondo non lo rende valido."
+        }
+      ]
+    },
+    {
+      "id": "m02-l2",
+      "titolo": "stop_reason: perché il modello si è fermato",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#21-message-structure-and-stop-reasons",
+      "corpo": "## Prima di leggere il contenuto, leggi stop_reason\n\nOgni risposta della Messages API riuscita (HTTP 200) contiene un campo `stop_reason` che spiega **perché la generazione si è fermata**. È la prima cosa da controllare, prima ancora di estrarre il testo. Una risposta troncata o rifiutata arriva comunque con HTTP 200: se non guardi `stop_reason`, la tratti come una risposta completa e valida.\n\n## I sette valori da conoscere\n\n| `stop_reason` | Cosa significa | Cosa fai |\n|---|---|---|\n| `end_turn` | Il modello ha finito in modo naturale | Usi la risposta |\n| `max_tokens` | Ha raggiunto il tuo `max_tokens`: risposta **troncata** | Non trattarla come completa: alzi il limite, usi lo streaming o dividi il lavoro |\n| `tool_use` | Vuole che tu esegua un tool | Esegui il tool e rimandi un `tool_result` |\n| `stop_sequence` | Ha incontrato una delle tue `stop_sequences` | Leggi il campo `stop_sequence` per sapere quale |\n| `pause_turn` | Un loop di **tool lato server** (per esempio web search) ha raggiunto il limite di iterazioni | Rimandi il contenuto come messaggio `assistant` per farlo continuare |\n| `refusal` | Il modello ha declinato la richiesta | Leggi `stop_details`, che indica la categoria; valuti un modello di fallback |\n| `model_context_window_exceeded` | La risposta ha riempito la context window del modello | Trattala come troncata |\n\nAlcuni dettagli che fanno la differenza all'esame:\n\n- **`max_tokens` non è un errore.** L'API risponde 200 e ti restituisce un testo tagliato a metà. Per un JSON vuol dire un JSON non valido; per un riassunto, un riassunto incompleto che sembra finito.\n- **`pause_turn` riguarda solo i tool che girano sui server di Anthropic.** Quando Claude chiede un tool che esegui tu, lo stop reason è sempre `tool_use`. Per continuare dopo `pause_turn` aggiungi la risposta così com'è come messaggio `assistant` e rimandi la richiesta, senza un nuovo messaggio utente.\n- **`refusal` arriva come risposta normale**, non come eccezione. Il campo `stop_details` è valorizzato solo in questo caso e indica la categoria di policy; per tutti gli altri stop reason è `null`.\n\n## Il pattern corretto\n\n```python\nrisposta = client.messages.create(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=4000,\n    messages=[{\"role\": \"user\", \"content\": \"Riassumi queste spese del mese: ...\"}],\n)\n\nmatch risposta.stop_reason:\n    case \"end_turn\" | \"stop_sequence\":\n        testo = next(b.text for b in risposta.content if b.type == \"text\")\n    case \"max_tokens\" | \"model_context_window_exceeded\":\n        testo = gestisci_troncamento(risposta)   # mai come se fosse completa\n    case \"tool_use\":\n        testo = esegui_loop_tool(risposta)\n    case \"pause_turn\":\n        testo = continua_turno(risposta)\n    case \"refusal\":\n        registra_rifiuto(risposta.stop_details)\n        testo = None\n```\n\nPensa al tuo agente finanza: se chiedi un report mensile in JSON e il modello si ferma per `max_tokens`, un `json.loads` sul testo fallirà, oppure peggio, un parser tollerante salverà dati parziali. Controllando `stop_reason` prima del parsing, distingui \"il modello ha finito\" da \"il modello è stato interrotto\".\n\n> ⚠️ Trappola d'esame: le risposte che \"aggiungono un try/except attorno al parsing\" o che \"chiedono nel prompt di non superare N parole\" non risolvono il problema di fondo. La correzione attesa è **controllare `stop_reason` prima di usare il contenuto**.\n\n## stop_reason nei loop con tool\n\nNei loop agentici `stop_reason` è anche il segnale di **terminazione**: finché vale `tool_use`, esegui i tool e continui; quando vale altro (di solito `end_turn`) il turno è concluso. È lo stesso principio visto nel modulo 1: il flusso del programma si decide su un campo strutturato, non sul testo.\n\n## Una nota su streaming e stop_reason\n\nSe usi lo streaming, `stop_reason` non è disponibile all'inizio: nell'evento iniziale vale `null` e arriva nell'evento `message_delta` verso la fine. Lo vedremo nella lezione sullo streaming, perché ignorarlo è uno dei bug classici.\n\n> 💡 Una regola utile: \"una risposta senza un `stop_reason` controllato è una risposta di cui non sai se fidarti\".\n\n> 🔧 Prova pratica: nel tuo agente finanza imposta di proposito `max_tokens=50` su una richiesta di report e osserva cosa succede al parsing. Poi aggiungi il `match` su `stop_reason` e verifica che il troncamento venga segnalato invece di produrre dati sbagliati.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| stop_reason | Motivo per cui la generazione si è fermata |\n| end_turn | Fine naturale della risposta |\n| max_tokens (stop) | Risposta troncata per il limite di output |\n| tool_use (stop) | Il modello chiede di eseguire un tool |\n| pause_turn | Loop di tool lato server in pausa: rimanda il contenuto per continuare |\n| refusal | Richiesta declinata; dettagli in stop_details |\n| stop_details | Categoria del rifiuto, valorizzata solo con refusal |\n| model_context_window_exceeded | Risposta che ha riempito la context window: trattala come troncata |",
+      "punti_chiave": [
+        "Controlla stop_reason prima di leggere o fare il parsing del contenuto.",
+        "max_tokens e model_context_window_exceeded indicano un output troncato, anche se l'HTTP è 200.",
+        "tool_use vuol dire che il modello chiede un tool; pause_turn riguarda solo i tool lato server.",
+        "refusal arriva come risposta normale; la categoria è in stop_details.",
+        "Nei loop, stop_reason è il segnale strutturato di terminazione."
+      ],
+      "quiz": [
+        {
+          "id": "m02-l2-q1",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Una pipeline genera report in JSON. Circa il 3% delle risposte fallisce con json.JSONDecodeError e in quei casi l'output finisce a metà di un oggetto. Qual è la prima correzione da fare?",
+          "opzioni": [
+            "Racchiudere json.loads in un try/except e riprovare la stessa richiesta",
+            "Chiedere nel prompt di produrre JSON più compatto",
+            "Controllare stop_reason e gestire max_tokens come troncamento prima del parsing",
+            "Usare un parser JSON tollerante che ripara le chiusure mancanti"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Un JSON tagliato a metà indica una risposta troncata per max_tokens: va riconosciuta da stop_reason e gestita alzando il limite o dividendo il lavoro. Riprovare la stessa richiesta riproduce lo stesso troncamento. Un prompt più compatto riduce il problema ma non lo rileva. Un parser tollerante salva dati parziali come se fossero completi."
+        },
+        {
+          "id": "m02-l2-q2",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Un'applicazione usa il tool di web search lato server. Alcune risposte arrivano con stop_reason uguale a pause_turn. Cosa deve fare il codice?",
+          "opzioni": [
+            "Trattare la risposta come un errore e ripetere la richiesta da capo",
+            "Eseguire localmente la ricerca web e restituire un tool_result",
+            "Aggiungere la risposta come messaggio assistant e rimandare la richiesta",
+            "Aggiungere un messaggio user con \"continua\" e rimandare"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "pause_turn indica che il loop dei tool lato server ha raggiunto il limite di iterazioni: per farlo proseguire rimandi il contenuto come assistant, senza un nuovo messaggio utente. Ripartire da capo spreca il lavoro già fatto. La ricerca la esegue il server, non il tuo codice. Aggiungere un messaggio user dopo il turno in pausa non è il pattern documentato."
+        },
+        {
+          "id": "m02-l2-q3",
+          "dominio": "d2",
+          "tipo": "multipla",
+          "domanda": "Quali stop_reason indicano che il contenuto ricevuto non va trattato come una risposta completa? Scegli 2 risposte.",
+          "opzioni": [
+            "end_turn",
+            "max_tokens",
+            "stop_sequence",
+            "model_context_window_exceeded",
+            "nessuno: con HTTP 200 la risposta è sempre completa"
+          ],
+          "corrette": [
+            1,
+            3
+          ],
+          "spiegazione": "max_tokens e model_context_window_exceeded indicano un output interrotto per limiti di token. end_turn è una fine naturale e stop_sequence è un arresto che hai richiesto tu. Il codice HTTP 200 non dice nulla sulla completezza: anche troncamenti e rifiuti arrivano con 200."
+        },
+        {
+          "id": "m02-l2-q4",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Il tuo client riceve una risposta HTTP 200 con stop_reason uguale a refusal. Dove trovi la categoria del rifiuto?",
+          "opzioni": [
+            "Nel primo blocco di testo della risposta",
+            "Nel corpo di un'eccezione sollevata dall'SDK",
+            "In un header HTTP dedicato ai rifiuti",
+            "Nel campo stop_details della risposta"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Un rifiuto è una risposta riuscita e la categoria è nel campo stop_details, che è null per tutti gli altri stop reason. L'SDK non solleva eccezioni per un rifiuto, non esiste un header dedicato e il testo non è un campo strutturato affidabile."
+        }
+      ]
+    },
+    {
+      "id": "m02-l3",
+      "titolo": "Vision e Files API: immagini e documenti nella richiesta",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#22-vision-and-files",
+      "corpo": "## Le immagini sono content block\n\nClaude può analizzare immagini (screenshot, foto di scontrini, grafici). Un'immagine si invia come **content block** di tipo `image`, nello stesso messaggio `user` della domanda. È buona pratica metterla **prima del testo** che la riguarda: il modello \"guarda\" l'immagine e poi legge la domanda.\n\nLa sorgente (`source`) dell'immagine può essere di tre tipi:\n\n| `source.type` | Quando usarlo |\n|---|---|\n| `base64` | Hai i byte in locale: li codifichi e indichi il `media_type` |\n| `url` | L'immagine è raggiungibile a un URL pubblico |\n| `file` | L'hai già caricata con la Files API e la richiami per `file_id` |\n\n```python\nmessaggio = {\n    \"role\": \"user\",\n    \"content\": [\n        {\"type\": \"image\",\n         \"source\": {\"type\": \"base64\", \"media_type\": \"image/jpeg\", \"data\": scontrino_b64}},\n        {\"type\": \"text\", \"text\": \"Estrai esercente, data e totale da questo scontrino.\"},\n    ],\n}\n```\n\nI formati immagine supportati sono JPEG, PNG, GIF e WebP.\n\n## Le immagini costano token\n\nUn'immagine viene **fatturata come token di input**. Più è grande, più costa. Se per leggere il totale di uno scontrino basta una risoluzione modesta, inviare la foto da 12 megapixel del telefono è solo spreco. **Ridimensionare** (downsample) prima dell'invio, quando la piena risoluzione non aggiunge accuratezza, è la scelta corretta per il costo.\n\n> 💡 Nel tuo agente finanza, se un giorno aggiungi la lettura delle ricevute Amex fotografate, ridimensionale prima di inviarle: il testo di uno scontrino resta leggibile anche a risoluzione molto più bassa.\n\n## La Files API: carica una volta, usa molte volte\n\nLa **Files API** ti permette di caricare un file una volta sola e poi richiamarlo in più richieste tramite il suo `file_id`, invece di rimandare ogni volta i byte. È utile quando lo stesso documento (un contratto, un manuale) viene interrogato più volte.\n\n```python\ncaricato = client.files.upload(\n    file=(\"contratto.pdf\", open(\"contratto.pdf\", \"rb\"), \"application/pdf\"),\n)\n\nrisposta = client.messages.create(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=2048,\n    messages=[{\n        \"role\": \"user\",\n        \"content\": [\n            {\"type\": \"document\", \"source\": {\"type\": \"file\", \"file_id\": caricato.id}},\n            {\"type\": \"text\", \"text\": \"Quali sono le clausole di recesso?\"},\n        ],\n    }],\n)\n```\n\nLe operazioni della Files API (upload, elenco, cancellazione) non hanno costo; il contenuto del file usato in una richiesta si paga come token di input.\n\n## Il blocco deve corrispondere al tipo di file\n\nQuesto è il punto più testato. Il tipo di content block dipende dal file:\n\n| File | Blocco |\n|---|---|\n| PDF | `document` |\n| Testo semplice | `document` |\n| Immagini (JPEG, PNG, GIF, WebP) | `image` |\n| Dataset e altri formati da analizzare con codice | `container_upload`, per il tool di code execution |\n\nSe metti un'immagine in un blocco `document` (o viceversa) la richiesta fallisce con un errore 400. E formati come **.docx** o **.xlsx** non si possono passare in un blocco `document` come fossero PDF: vanno **convertiti** prima (in testo o in PDF) oppure affidati al **code execution tool**, che li analizza con codice.\n\n> ⚠️ Trappola d'esame: una pipeline che invia ogni upload come `document` funziona sui PDF dei test e si rompe sui primi screenshot o fogli Excel caricati dagli utenti. La risposta giusta sceglie il blocco in base al tipo di file e converte i formati non supportati.\n\n## Un'avvertenza di sicurezza sui file_id\n\nI file caricati sono visibili a livello di **workspace**: qualsiasi chiave API con accesso a quel workspace può usarli. Per questo un `file_id` va trattato come un riferimento interno del tuo backend: non accettare mai `file_id` forniti dagli utenti finali, altrimenti un utente potrebbe far leggere al modello un file caricato da un altro.\n\n> 🔧 Prova pratica: scrivi una piccola funzione `blocco_per_file(mime_type, file_id)` che restituisce un blocco `image` per i tipi immagine, un blocco `document` per PDF e testo, e solleva un errore esplicito per tutto il resto. Usala come unico punto d'ingresso per i file nel tuo agente.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| vision | Capacità del modello di analizzare immagini |\n| image block | Content block per le immagini |\n| document block | Content block per PDF e testo semplice |\n| source (base64 / url / file) | Da dove arriva il contenuto del blocco |\n| media_type | Tipo MIME dei dati inviati in base64 |\n| Files API | API per caricare un file e richiamarlo per file_id |\n| file_id | Identificativo di un file caricato, valido nel workspace |\n| downsample | Ridurre la risoluzione di un'immagine per risparmiare token |\n| code execution tool | Tool che esegue codice in una sandbox e può analizzare file |",
+      "punti_chiave": [
+        "Le immagini si inviano come blocchi image, prima del testo della domanda, con sorgente base64, url o file.",
+        "Le immagini si pagano come token di input: ridimensionale quando la piena risoluzione non serve.",
+        "La Files API carica un file una volta e lo richiama per file_id in più richieste.",
+        "PDF e testo vanno in un blocco document, le immagini in un blocco image. Un blocco sbagliato dà un errore 400.",
+        "docx e xlsx vanno convertiti o analizzati con il code execution tool."
+      ],
+      "quiz": [
+        {
+          "id": "m02-l3-q1",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Una pipeline carica ogni file con la Files API e lo invia sempre in un blocco document. Funziona con i PDF, ma fallisce quando gli utenti caricano screenshot PNG. Cosa correggi?",
+          "opzioni": [
+            "Scegliere il blocco in base al tipo di file: image per i PNG, document per i PDF",
+            "Convertire tutti i PNG in PDF prima di caricarli",
+            "Inviare i PNG in base64 dentro un blocco document",
+            "Aumentare max_tokens per le richieste che contengono immagini"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il blocco deve corrispondere al file: le immagini vanno in un blocco image. Convertire i PNG in PDF è un workaround inutile. Cambiare la sorgente in base64 non cambia il tipo di blocco sbagliato. max_tokens riguarda l'output e non c'entra con l'errore."
+        },
+        {
+          "id": "m02-l3-q2",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Un'app legge il totale dagli scontrini fotografati con il telefono e invia le immagini a piena risoluzione. L'accuratezza è buona, ma i costi di input sono alti. Qual è l'intervento più adatto?",
+          "opzioni": [
+            "Ridimensionare le immagini prima dell'invio, verificando che l'accuratezza resti invariata",
+            "Inviare le immagini con un URL invece che in base64",
+            "Passare a un modello più grande, che legge meglio le immagini piccole",
+            "Usare la Files API, che rende gratuite le immagini nelle richieste"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Le immagini si pagano come token di input, quindi ridurre la risoluzione quando non serve taglia i costi. Un modello più grande costa di più. Il tipo di sorgente non cambia il conteggio dei token. Con la Files API l'upload è gratuito, ma il contenuto usato in una richiesta resta fatturato come input."
+        },
+        {
+          "id": "m02-l3-q3",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Gli utenti di un'app caricano file .xlsx con le spese da analizzare. Il codice li carica con la Files API e li invia in un blocco document, ottenendo errori. Quale approccio è corretto?",
+          "opzioni": [
+            "Inviarli in un blocco image, visto che i fogli di calcolo sono tabelle visive",
+            "Convertire i file o affidarli al code execution tool tramite un blocco container_upload",
+            "Rinominare i file in .pdf prima dell'upload",
+            "Inviare il file_id come testo nel prompt, così il modello lo apre da solo"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Il blocco document accetta PDF e testo semplice. Un xlsx va convertito, per esempio in testo o CSV, oppure analizzato con il code execution tool. Il blocco image è per le immagini. Rinominare l'estensione non cambia il formato. Un file_id scritto nel testo non viene letto come file."
+        }
+      ]
+    },
+    {
+      "id": "m02-l4",
+      "titolo": "Streaming: eventi, ordine e i due bug classici",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#23-streaming-and-its-events",
+      "corpo": "## Perché fare streaming\n\nCon lo **streaming** la risposta non arriva tutta insieme alla fine, ma a pezzi, tramite **server-sent events** (SSE): una connessione HTTP che resta aperta e trasmette eventi man mano che il modello genera. Lo streaming risolve due problemi diversi, e conviene distinguerli:\n\n1. **Latenza percepita.** In una chat l'utente vede le prime parole dopo poco, invece di fissare uno spinner per trenta secondi. Il tempo totale è simile, ma l'esperienza è molto migliore.\n2. **Output lunghi.** Con valori alti di `max_tokens`, una richiesta non in streaming può restare in attesa così a lungo da incappare in timeout di rete. L'SDK stesso rifiuta le richieste non in streaming che si prevede superino i 10 minuti e ti indirizza allo streaming.\n\nRegola pratica: **la chat rivolta all'utente usa lo streaming**, e **ogni richiesta con un grande budget di output usa lo streaming**, anche se nessuno guarda il testo in tempo reale.\n\n## La sequenza degli eventi\n\nÈ un fatto che l'esame chiede in modo diretto. Una risposta in streaming segue questo ordine:\n\n| Evento | Significato |\n|---|---|\n| `message_start` | Inizia il messaggio; `stop_reason` qui è ancora `null` |\n| `content_block_start` | Si apre un blocco di contenuto (text, thinking o tool_use) |\n| `content_block_delta` | Arriva un pezzo del blocco (testo, JSON parziale di un tool...) |\n| `content_block_stop` | Il blocco si chiude |\n| `message_delta` | Modifiche a livello di messaggio: qui arrivano `stop_reason` e l'uso dei token |\n| `message_stop` | **Evento terminale**: il messaggio è completo |\n\nLe tre fasi `content_block_*` si **ripetono per ogni blocco**: una risposta con un blocco `thinking`, uno di testo e un `tool_use` avrà tre cicli start/delta/stop prima del `message_delta`. Nel flusso possono comparire anche eventi `ping`, che servono solo a tenere viva la connessione.\n\nInfine, c'è l'evento `error`: un errore può arrivare **a metà dello stream, dopo che la risposta HTTP è già partita con 200**, per esempio un `overloaded_error` quando l'API è sovraccarica. Il tuo codice deve gestirlo anche se lo status iniziale era di successo. Attenzione: l'SDK riprova automaticamente certi errori HTTP, ma **non riprova un errore arrivato dentro uno stream**; quella logica è a carico tuo.\n\n## I due bug classici\n\n**Bug 1: considerare `content_block_stop` come fine della risposta.** Funziona finché la risposta ha un solo blocco. Appena il modello emette prima un blocco `thinking` o più blocchi, il tuo codice taglia tutto dopo il primo. La fine del messaggio è `message_stop`.\n\n**Bug 2: non leggere `stop_reason` dal `message_delta`.** Lo stream si chiude regolarmente anche quando il modello è stato troncato per `max_tokens`. Se non leggi `stop_reason` in `message_delta`, mostri all'utente un testo interrotto come se fosse completo.\n\n> ⚠️ Trappola d'esame: se una domanda mostra un handler che esce al primo `content_block_stop`, oppure che non guarda mai `message_delta`, la correzione è \"aspettare `message_stop`\" e \"leggere `stop_reason` da `message_delta`\".\n\n## Lascia fare all'SDK\n\nGli helper di streaming degli SDK ufficiali evitano entrambi i bug: accumulano i blocchi, aspettano la fine reale e ti restituiscono il messaggio completo.\n\n```python\nwith client.messages.stream(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=32000,\n    messages=messages,\n) as stream:\n    for pezzo in stream.text_stream:\n        print(pezzo, end=\"\", flush=True)    # l'utente vede subito il testo\n    finale = stream.get_final_message()     # messaggio completo, usage e stop_reason\n\nif finale.stop_reason == \"max_tokens\":\n    segnala_troncamento(finale)\n```\n\nSe non ti serve mostrare il testo in tempo reale ma hai un output lungo, puoi comunque usare lo stream e chiamare solo `get_final_message()`: ottieni lo stesso oggetto di una chiamata normale, senza rischiare il timeout.\n\n> 💡 Nel tuo agente finanza, il report mensile lungo è un buon candidato allo streaming anche se gira in background: non per la latenza percepita, ma per evitare timeout su output grandi.\n\n> 🔧 Prova pratica: scrivi un handler \"a mano\" che stampa il `type` di ogni evento. Fai una richiesta con un tool disponibile e osserva quanti cicli `content_block_start`/`content_block_stop` ricevi prima di `message_stop`.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| streaming | Ricevere la risposta a pezzi mentre viene generata |\n| SSE (server-sent events) | Protocollo HTTP con cui arrivano gli eventi |\n| message_start / message_stop | Inizio e fine (evento terminale) del messaggio |\n| content_block_start / delta / stop | Apertura, pezzi e chiusura di un singolo blocco |\n| message_delta | Evento con stop_reason e usage finali |\n| error event | Errore che arriva dentro lo stream, dopo l'HTTP 200 |\n| perceived latency | Il tempo che l'utente percepisce prima di vedere qualcosa |\n| get_final_message | Helper dell'SDK che restituisce il messaggio completo |",
+      "punti_chiave": [
+        "Lo streaming riduce la latenza percepita ed evita timeout sugli output lunghi.",
+        "Ordine degli eventi: message_start, poi content_block_start, delta e stop per ogni blocco, poi message_delta e message_stop.",
+        "message_stop è l'evento terminale. content_block_stop chiude solo un blocco.",
+        "stop_reason arriva in message_delta: leggilo per riconoscere un troncamento.",
+        "Un errore può arrivare a metà stream dopo l'HTTP 200, e l'SDK non lo riprova da solo."
+      ],
+      "quiz": [
+        {
+          "id": "m02-l4-q1",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Un handler di streaming chiude la risposta al primo evento content_block_stop. Con i nuovi modelli gli utenti vedono risposte vuote o tagliate. Qual è la correzione?",
+          "opzioni": [
+            "Aumentare max_tokens per avere un solo blocco più lungo",
+            "Considerare finito il messaggio solo all'evento message_stop",
+            "Chiudere la risposta all'evento message_delta",
+            "Disattivare lo streaming per le risposte con più blocchi"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Una risposta può avere più blocchi, per esempio thinking e poi text, e content_block_stop chiude solo il primo. L'evento terminale è message_stop. max_tokens non riduce il numero di blocchi. message_delta precede message_stop ma non è l'evento terminale. Rinunciare allo streaming elimina i suoi vantaggi invece di correggere il bug."
+        },
+        {
+          "id": "m02-l4-q2",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "In una chat in streaming alcune risposte lunghe si interrompono a metà frase, ma l'interfaccia le mostra come complete. Dove deve guardare il codice per accorgersene?",
+          "opzioni": [
+            "Nello stop_reason dell'evento message_start",
+            "Nel codice HTTP della risposta iniziale",
+            "Nel numero di eventi content_block_delta ricevuti",
+            "Nello stop_reason dell'evento message_delta"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "stop_reason arriva in message_delta: se vale max_tokens, la risposta è troncata. In message_start vale ancora null. Il codice HTTP è 200 anche quando la risposta viene troncata. Il numero di delta non dice perché la generazione si è fermata."
+        },
+        {
+          "id": "m02-l4-q3",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Un job notturno genera documenti lunghi con max_tokens molto alto, senza utenti in attesa. Con chiamate non in streaming alcune richieste falliscono per timeout. Cosa consigli?",
+          "opzioni": [
+            "Aumentare all'infinito il timeout del client HTTP",
+            "Ridurre max_tokens a 1.024 e accettare documenti più corti",
+            "Usare lo streaming e raccogliere il messaggio completo con get_final_message()",
+            "Passare allo streaming solo quando un utente guarda l'output"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Lo streaming serve anche per gli output lunghi, non solo per la latenza percepita: evita i timeout e get_final_message() restituisce il messaggio completo. Tagliare max_tokens cambia il requisito. Un timeout infinito non protegge dalle connessioni inattive chiuse dalla rete. Legare lo streaming alla presenza di un utente ignora il problema degli output lunghi."
+        }
+      ]
+    }
+  ],
+  "flashcard": [
+    {
+      "fronte": "Cosa significa che la Messages API è stateless?",
+      "retro": "Non conserva nulla tra le chiamate: a ogni richiesta invii tutta la conversazione che il modello deve considerare."
+    },
+    {
+      "fronte": "Dove va il system prompt in una richiesta?",
+      "retro": "Nel parametro di primo livello system, non come messaggio nella lista messages, dove i ruoli sono solo user e assistant."
+    },
+    {
+      "fronte": "Perché content[0].text è fragile?",
+      "retro": "La risposta è una lista di blocchi tipizzati e può iniziare con un blocco thinking o tool_use. Filtra per type uguale a text."
+    },
+    {
+      "fronte": "stop_reason: max_tokens",
+      "retro": "L'output ha raggiunto il limite ed è troncato, anche se l'HTTP è 200. Non trattarlo come completo."
+    },
+    {
+      "fronte": "stop_reason: pause_turn",
+      "retro": "Un loop di tool lato server ha raggiunto il limite di iterazioni. Rimanda la risposta come messaggio assistant per farlo continuare."
+    },
+    {
+      "fronte": "stop_reason: refusal",
+      "retro": "Il modello ha declinato la richiesta. Arriva come risposta normale e la categoria è in stop_details."
+    },
+    {
+      "fronte": "Blocco giusto per PDF, testo e immagini",
+      "retro": "PDF e testo semplice vanno in un blocco document, le immagini in un blocco image. docx e xlsx vanno convertiti o affidati al code execution tool."
+    },
+    {
+      "fronte": "Sequenza degli eventi di streaming",
+      "retro": "message_start, poi content_block_start, delta e stop ripetuti per ogni blocco, poi message_delta (con stop_reason) e infine message_stop."
+    },
+    {
+      "fronte": "Errore a metà stream",
+      "retro": "Può arrivare un evento error, per esempio overloaded_error, dopo l'HTTP 200. L'SDK non lo riprova automaticamente."
+    },
+    {
+      "fronte": "Due motivi per usare lo streaming",
+      "retro": "Ridurre la latenza percepita nelle interfacce utente ed evitare timeout sulle richieste con output molto lunghi."
+    }
+  ],
+  "quiz_modulo": [
+    {
+      "id": "m02-qm-q1",
+      "dominio": "d2",
+      "tipo": "singola",
+      "domanda": "Un assistente aziendale funziona in locale, ma in produzione, dietro un load balancer con più istanze, \"dimentica\" la conversazione a ogni messaggio. Ogni istanza tiene la cronologia in una variabile in memoria. Qual è la causa di fondo?",
+      "opzioni": [
+        "Il modello in produzione ha una context window più piccola",
+        "Serve un parametro di sessione dell'API che colleghi le chiamate",
+        "Il load balancer modifica gli header della richiesta all'API",
+        "La cronologia, che l'API non conserva, va tenuta in uno storage condiviso e rimandata a ogni chiamata"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "L'API è stateless e la cronologia la gestisce l'applicazione. Se finisce in istanze diverse va resa condivisa, per esempio in un database. La context window non c'entra. Il load balancer non è la causa. La Messages API non ha un parametro di sessione che conservi la storia."
+    },
+    {
+      "id": "m02-qm-q2",
+      "dominio": "d2",
+      "tipo": "multipla",
+      "domanda": "Stai scrivendo una funzione che estrae il testo da una risposta della Messages API in modo robusto. Quali due accorgimenti sono necessari? Scegli 2 risposte.",
+      "opzioni": [
+        "Controllare stop_reason prima di usare il contenuto",
+        "Leggere sempre content[0].text perché il testo è il primo blocco",
+        "Cercare il blocco con type uguale a text invece di affidarsi alla posizione",
+        "Trattare HTTP 200 come garanzia di risposta completa",
+        "Chiedere nel prompt di non generare blocchi thinking"
+      ],
+      "corrette": [
+        0,
+        2
+      ],
+      "spiegazione": "Controllare stop_reason protegge da troncamenti e rifiuti, e filtrare per type protegge dai blocchi thinking o tool_use che precedono il testo. La posizione del blocco non è garantita, l'HTTP 200 copre anche risposte troncate o rifiutate, e un'istruzione nel prompt non controlla la struttura della risposta."
+    },
+    {
+      "id": "m02-qm-q3",
+      "dominio": "d2",
+      "tipo": "singola",
+      "domanda": "Un agente usa solo tool definiti ed eseguiti dal tuo codice. Un collega propone di gestire pause_turn nel loop \"per sicurezza\". Cosa rispondi?",
+      "opzioni": [
+        "È necessario: pause_turn indica che un tool client ha superato il timeout",
+        "È necessario: pause_turn sostituisce tool_use quando i tool sono più di dieci",
+        "È inutile: con i tool client lo stop reason è tool_use, pause_turn riguarda i tool lato server",
+        "È inutile: pause_turn è stato sostituito da refusal"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "pause_turn compare quando un loop di tool lato server, come la web search, raggiunge il limite di iterazioni. Per i tool eseguiti dal client lo stop reason è sempre tool_use. Le altre opzioni inventano significati che pause_turn non ha."
+    },
+    {
+      "id": "m02-qm-q4",
+      "dominio": "d2",
+      "tipo": "singola",
+      "domanda": "Uno stream si apre con HTTP 200 e dopo alcuni secondi arriva un evento error con type overloaded_error. La logica di retry, basata sugli status HTTP, non scatta. Perché?",
+      "opzioni": [
+        "Perché overloaded_error non va mai riprovato",
+        "Perché l'errore è arrivato dentro lo stream dopo il 200, e va gestito come evento",
+        "Perché lo streaming non supporta errori di sovraccarico",
+        "Perché il client avrebbe dovuto ricevere un 529 prima del 200"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Gli errori possono arrivare a metà stream, quando lo status HTTP è già 200, e l'SDK non li riprova automaticamente: il codice deve intercettare l'evento error. Il sovraccarico è un errore transitorio che si può riprovare. Lo streaming prevede proprio questo caso. Un errore che arriva dopo l'avvio dello stream non può avere un 529 iniziale."
+    },
+    {
+      "id": "m02-qm-q5",
+      "dominio": "d2",
+      "tipo": "singola",
+      "domanda": "Uno studio legale interroga lo stesso contratto PDF da 200 pagine in decine di richieste diverse e oggi lo rimanda in base64 ogni volta. Quale cambiamento è più sensato?",
+      "opzioni": [
+        "Copiare il testo nel system prompt di ogni richiesta",
+        "Convertirlo in immagini PNG e inviarlo in blocchi image",
+        "Caricarlo una volta con la Files API e richiamarlo per file_id in un blocco document",
+        "Caricarlo con la Files API e passarlo in un blocco image"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "La Files API evita di rimandare i byte a ogni richiesta, e un PDF va in un blocco document. Convertirlo in immagini aumenta i token e perde il testo nativo. Copiarlo nel system prompt non risolve il reinvio. Un blocco image con un PDF genera un errore."
+    },
+    {
+      "id": "m02-qm-q6",
+      "dominio": "d2",
+      "tipo": "multipla",
+      "domanda": "Quali due eventi di streaming devi gestire per sapere che la risposta è davvero finita e se è stata troncata? Scegli 2 risposte.",
+      "opzioni": [
+        "content_block_stop",
+        "message_delta",
+        "message_start",
+        "message_stop",
+        "ping"
+      ],
+      "corrette": [
+        1,
+        3
+      ],
+      "spiegazione": "message_delta porta lo stop_reason finale, che rivela per esempio max_tokens, e message_stop è l'evento terminale. content_block_stop chiude solo un blocco, message_start ha stop_reason null e ping serve solo a mantenere aperta la connessione."
+    },
+    {
+      "id": "m02-qm-q7",
+      "dominio": "d2",
+      "tipo": "singola",
+      "domanda": "Uno sviluppatore termina la lista messages con un messaggio assistant che contiene \"{\" per forzare l'output JSON su un modello recente, e riceve un errore 400. Qual è l'approccio corretto?",
+      "opzioni": [
+        "Usare gli structured outputs o istruzioni nel system prompt, terminando con un messaggio user",
+        "Mettere \"{\" alla fine dell'ultimo messaggio user",
+        "Ripetere la richiesta, perché il 400 è un errore transitorio",
+        "Passare il prefill nel parametro system"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "Sui modelli recenti il prefill non è supportato e la conversazione deve terminare con un messaggio user. Per il formato si usano structured outputs o istruzioni. Un 400 indica un problema nella richiesta e non va riprovato così com'è. Aggiungere un carattere al messaggio user non dà garanzie. Il prefill non esiste come parametro di system."
+    },
+    {
+      "id": "m02-qm-q8",
+      "dominio": "d2",
+      "tipo": "singola",
+      "domanda": "Un'app web vuole far analizzare a Claude i file caricati dagli utenti e, per comodità, accetta dal browser il file_id da usare nella richiesta. Qual è il rischio principale?",
+      "opzioni": [
+        "I file_id scadono dopo un'ora e le richieste falliranno",
+        "Un utente può indicare il file_id di un altro utente, visto che i file sono visibili a tutto il workspace",
+        "Il browser non può gestire file più grandi di 10 MB",
+        "Il modello non riesce a leggere file caricati da un browser"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "I file sono accessibili a livello di workspace, quindi un file_id fornito dal client permetterebbe di leggere file altrui: va trattato come riferimento interno del backend. Di default i file non scadono. Le altre due opzioni descrivono limiti che non esistono."
+    },
+    {
+      "id": "m02-qm-q9",
+      "dominio": "d2",
+      "tipo": "singola",
+      "domanda": "Un servizio di supporto mostra le risposte di Claude in una chat. Gli utenti si lamentano di attese di 20 secondi prima di vedere qualsiasi testo, anche se le risposte sono corrette. Cosa migliora di più l'esperienza?",
+      "opzioni": [
+        "Passare al Message Batches API per ridurre i costi",
+        "Attivare lo streaming e mostrare il testo man mano che arriva",
+        "Ridurre max_tokens a 256",
+        "Aggiungere un retry automatico dopo 10 secondi"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Il problema è la latenza percepita: lo streaming mostra le prime parole quasi subito. Il batch è asincrono e peggiora l'attesa (trappola batch-for-interactive). Tagliare max_tokens tronca le risposte. Un retry dopo 10 secondi raddoppia il lavoro senza mostrare nulla prima."
+    }
+  ]
+}

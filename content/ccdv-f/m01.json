@@ -1,0 +1,487 @@
+{
+  "id": "m01",
+  "numero": 1,
+  "titolo": "Agenti e workflow",
+  "domini": [
+    "d1"
+  ],
+  "intro": "In questo modulo impari a decidere quando serve davvero un agente, come scomporlo, dove farlo girare e come rendere obbligatorie le azioni critiche con gli hook. Chiudi imparando a diagnosticare un agente da una traccia. Il dominio Agents and Workflows vale il 17% dell'esame (circa 10 domande valutate).",
+  "lezioni": [
+    {
+      "id": "m01-l1",
+      "titolo": "Workflow o agente? Scegliere il livello giusto di autonomia",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#11-workflow-versus-agent",
+      "corpo": "## Il problema: non tutto deve essere un agente\n\nQuando scopri che Claude sa usare tool e ragionare in più passi, la tentazione è trasformare ogni progetto in un **agent** (agente): il modello riceve un obiettivo, sceglie da solo cosa fare, chiama strumenti, guarda i risultati e decide il passo successivo. È potente, ma ha un prezzo: più chiamate al modello, più latenza, più token e un comportamento meno prevedibile. All'esame questa tentazione ha un nome preciso: la trappola **agent-by-default**, cioè proporre un agente quando basterebbe qualcosa di più semplice.\n\nLa prima competenza del Dominio 1 è quindi saper scegliere il *livello minimo* di autonomia che risolve il problema.\n\n## Tre livelli, dal più semplice al più autonomo\n\n| Livello | Come funziona | Quando sceglierlo |\n|---|---|---|\n| **Single call** | Una richiesta, una risposta | Classificare, estrarre, riassumere un singolo input |\n| **Workflow** | Più chiamate al modello in una sequenza che decidi tu, nel codice | I passi sono noti in anticipo; contano prevedibilità, audit e costi |\n| **Agent** | Il modello gira in un loop e sceglie da solo tool e passi successivi | Il percorso non si può elencare prima; serve esplorare |\n\nLa differenza chiave tra workflow e agente è **chi decide il flusso di controllo**. In un workflow il programma è tuo: `estrai → valida → classifica → salva`, sempre in quell'ordine. In un agente il programma è \"fai quello che serve finché hai finito\", e l'ordine lo sceglie il modello.\n\nPensa al tuo agente mail→calendario. Se ogni mail segue lo stesso percorso (leggi la mail, estrai data/ora/luogo in JSON, crea l'evento), quello è un **workflow**: ogni passo è prevedibile, e se qualcosa va storto sai esattamente in quale passo. Diventerebbe un caso da agente solo se, per esempio, dovesse negoziare un orario cercando disponibilità in più calendari, leggendo thread precedenti e decidendo di volta in volta cosa controllare.\n\n## Il test delle quattro domande\n\nPrima di scegliere un agente, passa il compito attraverso quattro domande. Basta un **\"no\"** per restare su una soluzione più semplice.\n\n1. **Complessità**: il compito è davvero multi-step e difficile da specificare come sequenza fissa?\n2. **Valore**: il risultato giustifica il costo e la latenza in più di un loop agentico?\n3. **Fattibilità** (*viability*): il modello è effettivamente capace in questo tipo di compito?\n4. **Costo dell'errore**: se l'agente sbaglia, l'errore si può intercettare e correggere?\n\nL'ultima domanda è quella che i candidati dimenticano più spesso. Un agente che ordina materiale da ufficio può sbagliare e qualcuno annulla l'ordine; un agente che esegue bonifici senza controllo umano ha un costo dell'errore molto diverso. Nel tuo agente finanza, per esempio, \"analizza le spese del mese e proponi tagli\" tollera errori (tu rileggi le proposte); \"esegui da solo ordini di vendita\" no.\n\n## I requisiti di business spingono nella stessa direzione\n\nGli scenari d'esame spesso nascondono la risposta nei requisiti non tecnici:\n\n- **Bassa tolleranza all'errore** → workflow: ogni passo è definito e testabile.\n- **Vincoli di audit** (devi poter dimostrare cosa è successo e perché) → workflow: la sequenza è nota e ogni passo si logga in anticipo.\n- **Controllo dei costi** → workflow o single call: il numero di chiamate è fisso e prevedibile.\n- **Input molto variabili e percorso imprevedibile** → qui un agente comincia ad avere senso.\n\n> ⚠️ Trappola d'esame: se lo scenario dice \"i passi sono sempre gli stessi\" oppure \"serve una traccia di audit completa\", la risposta che propone un agente autonomo è quasi sempre il distrattore. La risposta giusta è il livello più semplice che soddisfa tutti i requisiti.\n\n## Un esempio di ragionamento completo\n\nScenario: un'azienda vuole smistare i ticket di supporto in cinque categorie e mandarli alla coda giusta.\n\n- È un compito multi-step difficile da specificare? No: è una **classificazione** di un singolo input.\n- Quindi: **single call** (magari con output strutturato), niente loop.\n\nSecondo scenario: un assistente deve investigare un bug leggendo log, codice e ticket correlati, senza sapere in anticipo quali file servono.\n\n- Complessità: sì. Valore: alto (risparmia ore a un ingegnere). Fattibilità: i modelli sono forti nel codice. Costo dell'errore: basso, perché l'output è una diagnosi che un umano rilegge.\n- Quindi: un **agente** è giustificato.\n\n> 💡 Un buon modo di ragionare: parti sempre dalla single call e \"sali di livello\" solo quando un requisito concreto ti obbliga. Scendere di livello in produzione, dopo aver costruito un agente, costa molto di più.\n\n> 🔧 Prova pratica: prendi il tuo agente mail→calendario e scrivi su un foglio i passi che esegue. Se riesci a elencarli tutti in ordine fisso, è un workflow. Annota quale delle quattro domande fallirebbe se volessi trasformarlo in un agente.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| single call | Una sola richiesta al modello per un compito |\n| workflow | Sequenza fissa di chiamate decisa dallo sviluppatore |\n| agent | Il modello sceglie in un loop tool e passi successivi |\n| control flow | Chi decide l'ordine dei passi: il codice o il modello |\n| cost of error | Quanto costa un errore e se si può recuperare |\n| audit constraints | Obbligo di poter ricostruire ogni passo eseguito |\n| agent-by-default | Trappola: proporre un agente quando basta meno |",
+      "punti_chiave": [
+        "Scegli il livello minimo di autonomia: single call, poi workflow, poi agent.",
+        "Nel workflow il flusso di controllo è nel tuo codice; nell'agente lo sceglie il modello.",
+        "Test delle quattro domande: complessità, valore, fattibilità, costo dell'errore. Un solo no basta per restare più semplici.",
+        "Bassa tolleranza all'errore e vincoli di audit favoriscono il workflow.",
+        "Agent-by-default è una delle trappole più frequenti all'esame."
+      ],
+      "quiz": [
+        {
+          "id": "m01-l1-q1",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Un team deve estrarre ogni notte nome, importo e scadenza da circa 2.000 fatture PDF con layout simili e salvarli in un database. I passi sono sempre gli stessi. Quale architettura è più adatta?",
+          "opzioni": [
+            "Un agente autonomo che decide per ogni fattura quali tool usare",
+            "Un agente con memoria persistente che impara il layout nel tempo",
+            "Un orchestratore con un subagent dedicato a ciascun campo",
+            "Un workflow a passi fissi: estrazione strutturata, validazione, salvataggio"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "I passi sono noti e ripetitivi: un workflow è prevedibile, economico e verificabile. L'agente autonomo è la trappola agent-by-default. Un subagent per campo crea una gerarchia inutile per un compito stretto. La memoria persistente non risolve un problema che qui non esiste."
+        },
+        {
+          "id": "m01-l1-q2",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Applicando il test delle quattro domande a un agente che dovrebbe approvare rimborsi spese senza revisione umana, quale domanda è più probabile che riceva un \"no\"?",
+          "opzioni": [
+            "Complessità: il compito non è abbastanza multi-step",
+            "Costo dell'errore: un rimborso sbagliato è difficile da intercettare e recuperare",
+            "Fattibilità: il modello non sa leggere una ricevuta",
+            "Valore: automatizzare i rimborsi non fa risparmiare tempo"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Senza revisione umana un pagamento errato esce subito e il recupero è costoso: il costo dell'errore è il punto debole. Leggere ricevute è alla portata del modello, il risparmio di tempo è reale e la complessità non è il criterio decisivo in questo scenario."
+        },
+        {
+          "id": "m01-l1-q3",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Una banca chiede che ogni passo di un processo di onboarding automatizzato sia registrato e ricostruibile per gli auditor. Il processo ha sei passi sempre uguali. Cosa proponi?",
+          "opzioni": [
+            "Un agente con un system prompt che gli chiede di registrare ogni passo",
+            "Un agente con accesso a un tool di logging da usare quando lo ritiene utile",
+            "Un workflow in cui il codice esegue e logga ognuno dei sei passi",
+            "Un agente gestito che conserva automaticamente la cronologia della sessione"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Passi fissi più vincolo di audit indicano un workflow, in cui il logging è garantito dal codice. Chiedere al modello di loggare (nel prompt o con un tool opzionale) lascia un requisito obbligatorio alla sua discrezione. La cronologia di sessione di un runtime gestito non sostituisce un processo a passi definiti."
+        }
+      ]
+    },
+    {
+      "id": "m01-l2",
+      "titolo": "Scomporre il lavoro e scegliere dove gira l'agente",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#12-decomposition-and-runtime",
+      "corpo": "## Due decisioni distinte\n\nUna volta stabilito che serve un agente, restano due scelte architetturali che l'esame tratta separatamente:\n\n1. **Scomposizione**: un solo agente o un *orchestrator* che coordina dei *subagent*?\n2. **Runtime**: chi fornisce il loop dell'agente e chi ospita l'esecuzione?\n\n## Orchestrator e subagent: quando ne vale la pena\n\nIn una gerarchia **orchestrator-subagent** l'orchestratore riceve il compito, lo divide in sotto-compiti, affida ciascuno a un **subagent** e alla fine unisce i risultati. Ogni subagent lavora in un **contesto pulito e isolato**: non vede la conversazione dell'orchestratore né quella degli altri subagent, e restituisce solo un rapporto finale.\n\nQuesto schema ha senso quando i sotto-compiti sono **indipendenti**. Esempio: \"confronta le condizioni di cinque fornitori di energia\". Ogni fornitore si può analizzare da solo; cinque subagent leggono ciascuno decine di pagine, e all'orchestratore arrivano cinque sintesi compatte invece di centinaia di pagine grezze.\n\nQuando invece il compito è **stretto e di un solo dominio**, dividerlo peggiora le cose:\n\n- ogni passaggio di consegne (*hand-off*) costa token e latenza;\n- il subagent non ha il contesto che l'orchestratore aveva accumulato, quindi va rispiegato, e qualcosa si perde;\n- aumenta la superficie di errore senza aggiungere capacità.\n\n> ⚠️ Trappola d'esame: una gerarchia di agenti per un compito stretto (per esempio \"aggiorna la data di un singolo evento in calendario\") è un anti-pattern esplicito del Dominio 1. Un solo agente, o addirittura un workflow, è la risposta corretta.\n\nNel tuo agente finanza: analizzare in parallelo gli estratti ING, gli estratti Amex e il portafoglio Scalable sono tre letture indipendenti e pesanti, quindi tre subagent che restituiscono riassunti hanno senso. Ricalcolare il totale delle spese di una sola carta no.\n\n## Tre runtime possibili\n\n| Runtime | Chi fornisce il loop | Chi ospita l'esecuzione | Indizi nello scenario |\n|---|---|---|---|\n| **Loop custom sulla Messages API** | Tu | Tu | Controllo totale di ogni turno, flusso di controllo insolito |\n| **Claude Agent SDK** | L'SDK | Tu | Agente capace su file e shell nella tua infrastruttura; residenza dei dati; runtime personalizzati |\n| **Managed Agents** | Anthropic | Anthropic, in una sandbox per sessione | Velocità di messa in produzione, sessioni lunghe, nessuna infrastruttura da gestire |\n\n### Loop custom\nScrivi tu il ciclo: chiami la Messages API, se `stop_reason` è `tool_use` esegui i tool, rimandi i risultati, ripeti. Massimo controllo, ma tutto (limiti, log, gestione del contesto) è a carico tuo.\n\n### Claude Agent SDK\nÈ l'*harness* (l'impalcatura) di Claude Code reso disponibile come libreria: ti dà già il loop, tool integrati per file e shell, gestione del contesto, **hook**, permessi e subagent. Gira **sul tuo hardware**, quindi i dati restano dove decidi tu.\n\n### Managed Agents\nAnthropic gestisce sia il loop sia l'esecuzione, dentro una sandbox dedicata a ogni sessione. Non hai server da mantenere: ottimo quando conta arrivare in fretta in produzione o servono sessioni lunghe, e non c'è un team operativo.\n\n## Leggere gli indizi\n\nL'esame raramente chiede \"che cos'è l'Agent SDK\". Ti dà uno scenario e devi riconoscere il segnale:\n\n- \"I dati non possono lasciare la nostra rete\", \"residenza dei dati in UE\", \"rete privata\", \"runtime personalizzato\" → **harness self-hosted** (Agent SDK o loop custom).\n- \"Vogliamo andare in produzione in due settimane, non abbiamo un team ops\", \"sessioni che durano ore\" → **runtime gestito e in sandbox** (Managed Agents).\n- \"Ci serve un flusso di controllo molto particolare, turno per turno\" → **loop custom**.\n\n## E i framework?\n\nFramework come LangGraph, Strands o PydanticAI aggiungono grafi di orchestrazione e gestione dello stato. Non sono sbagliati, ma l'esame valuta se sai riconoscere **quando la loro complessità si ripaga**. Un loop di trenta righe che chiama due tool non ha bisogno di un framework; un sistema con molti stati, rami e ripartenze forse sì.\n\n> 💡 Regola pratica: ogni strato in più (subagent, framework, runtime) deve rispondere a un requisito che sai nominare. Se non lo sai nominare, toglilo.\n\n> 🔧 Prova pratica: scrivi in tre righe dove gira oggi il tuo agente mail→calendario (chi fa il loop, chi ospita il codice, dove passano i dati). Poi chiediti quale requisito ti farebbe passare a un altro runtime.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| orchestrator | Agente che scompone il compito e unisce i risultati |\n| subagent | Agente delegato con contesto proprio e isolato |\n| hand-off | Passaggio di lavoro e contesto tra agenti |\n| runtime | Dove e da chi viene eseguito il loop dell'agente |\n| harness | L'impalcatura che fa girare il loop, i tool e i permessi |\n| Agent SDK | Harness di Claude Code come libreria, ospitato da te |\n| Managed Agents | Loop ed esecuzione gestiti da Anthropic in sandbox |\n| data residency | Requisito su dove i dati possono risiedere o transitare |",
+      "punti_chiave": [
+        "Orchestrator e subagent si giustificano solo con sotto-compiti indipendenti.",
+        "Ogni subagent ha un contesto isolato e restituisce una sintesi all'orchestratore.",
+        "Per un compito stretto, dividere aggiunge costi di hand-off e perde contesto.",
+        "Loop custom: tutto tuo. Agent SDK: loop dell'SDK, esecuzione tua. Managed Agents: tutto di Anthropic, in sandbox.",
+        "Residenza dei dati o rete privata indicano un harness self-hosted; velocità e niente ops indicano il runtime gestito."
+      ],
+      "quiz": [
+        {
+          "id": "m01-l2-q1",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Un'azienda sanitaria vuole un agente che legga e modifichi file su server interni. Per regolamento, i dati dei pazienti non possono uscire dalla rete aziendale e il team vuole già pronti loop, tool per file e shell e hook. Quale runtime è più adatto?",
+          "opzioni": [
+            "Claude Agent SDK eseguito sull'infrastruttura aziendale",
+            "Managed Agents, perché la sandbox per sessione isola i dati",
+            "Un framework di orchestrazione a grafo ospitato da terzi",
+            "Una single call con tutti i file nel prompt"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il vincolo sulla rete indica un harness self-hosted, e la richiesta di loop, tool e hook pronti indica l'Agent SDK. Managed Agents esegue nell'infrastruttura di Anthropic. Un framework ospitato da terzi viola lo stesso vincolo. Una single call non può modificare file né gestire un compito multi-step."
+        },
+        {
+          "id": "m01-l2-q2",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Una startup senza team operativo deve mettere in produzione entro due settimane un agente che svolge sessioni di ricerca lunghe diverse ore. Non ha vincoli di residenza dei dati. Cosa consigli?",
+          "opzioni": [
+            "Un loop custom sulla Messages API ospitato su server propri",
+            "Managed Agents, con loop ed esecuzione gestiti in una sandbox per sessione",
+            "L'Agent SDK su un cluster Kubernetes da configurare",
+            "Un workflow a passi fissi, perché più prevedibile"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Velocità, sessioni lunghe e nessuna infrastruttura da gestire sono gli indizi del runtime gestito. Loop custom e Agent SDK richiedono di ospitare e operare l'esecuzione, cosa che il team non può fare. Un workflow fisso non si adatta a una ricerca dal percorso imprevedibile."
+        },
+        {
+          "id": "m01-l2-q3",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Un orchestratore deve rinominare una variabile in un solo file di 80 righe e, per farlo, crea tre subagent: uno legge il file, uno propone il nome, uno applica la modifica. Qual è il problema principale?",
+          "opzioni": [
+            "Manca un quarto subagent che verifichi la modifica",
+            "Per un compito stretto la gerarchia aggiunge costi di hand-off e perde contesto",
+            "I subagent dovrebbero condividere lo stesso contesto dell'orchestratore",
+            "L'orchestratore dovrebbe usare un modello più grande per coordinarli"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Il compito è piccolo e di un solo dominio: un singolo agente lo risolve meglio. Aggiungere un subagent peggiora il problema. Condividere il contesto annulla il motivo per cui esistono i subagent. Un modello più grande non corregge un errore di architettura."
+        },
+        {
+          "id": "m01-l2-q4",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Quale situazione giustifica meglio una gerarchia orchestrator-subagent?",
+          "opzioni": [
+            "Correggere un refuso nel titolo di un documento",
+            "Classificare un'email in una di tre categorie",
+            "Rispondere a una domanda frequente usando una FAQ breve",
+            "Analizzare dieci contratti indipendenti e produrre un confronto finale"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Dieci contratti indipendenti si leggono in parallelo in contesti isolati, e all'orchestratore arrivano solo le sintesi da confrontare. Le altre tre opzioni sono compiti stretti o single call, per cui una gerarchia è solo costo in più."
+        }
+      ]
+    },
+    {
+      "id": "m01-l3",
+      "titolo": "Agent SDK e hook: ciò che è obbligatorio va nel codice",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#13-agent-sdk-construction-and-hooks",
+      "corpo": "## Di cosa è fatto un agente\n\nCon il **Claude Agent SDK** definisci un agente attraverso una serie di opzioni. Le componenti da conoscere sono:\n\n- **system prompt**: ruolo, regole e stile dell'agente;\n- **tool consentiti** (*allowed tools*): cosa può usare, per esempio lettura file, shell, ricerca;\n- **permission mode** (modalità dei permessi): quanto può agire senza chiedere conferma;\n- **server MCP**: tool e dati esterni collegati tramite Model Context Protocol;\n- **subagent**: agenti delegati con contesto proprio;\n- **hook**: funzioni che girano come codice in punti precisi del ciclo di vita.\n\nLe prime cinque descrivono *cosa può fare* l'agente. Gli hook sono diversi: sono il posto dove metti *ciò che deve succedere sempre*, indipendentemente da cosa decide il modello.\n\n## Il principio chiave del dominio\n\n> Un'azione obbligatoria non deve dipendere dal fatto che il modello se ne ricordi.\n\nUn system prompt è un'istruzione che il modello *legge e pesa* insieme a tutto il resto. Di solito la segue, ma in una sessione lunga, con molto contesto o con istruzioni in conflitto, può dimenticarla o decidere che in quel caso non serve. Per una preferenza di stile va benissimo. Per un requisito, no.\n\nUn **hook** invece è codice che l'harness esegue in un momento definito del ciclo di vita, per esempio:\n\n- **prima di una chiamata a un tool** (`PreToolUse`): puoi esaminare l'input e bloccare o modificare la chiamata;\n- **dopo una chiamata a un tool** (`PostToolUse`): puoi registrare il risultato, lanciare un formatter, aggiornare un audit log;\n- **a inizio o fine sessione**, o quando l'agente si ferma (`Stop`).\n\nIl modello non può \"saltare\" un hook, perché non è il modello a eseguirlo.\n\n## Esempi tipici d'esame\n\n| Requisito | Sbagliato | Giusto |\n|---|---|---|\n| Ogni file modificato va formattato | \"Ricordati di lanciare il formatter\" nel system prompt | Hook dopo ogni tool di modifica file che lancia il formatter |\n| Nessun comando shell distruttivo | \"Non usare mai `rm -rf`\" nel prompt | Hook prima di ogni comando shell che lo confronta con una deny-list e lo blocca |\n| Ogni chiamata a un tool va registrata | Tool di logging che il modello \"dovrebbe\" usare | Hook dopo ogni tool che scrive nel log |\n| Approvazione umana prima di un pagamento | \"Chiedi conferma prima di pagare\" | Hook prima del tool di pagamento che sospende e chiede approvazione |\n\n> ⚠️ Trappola d'esame: la risposta \"aggiungi un'istruzione più forte al system prompt\" (anche in maiuscolo, anche ripetuta) è la trappola **prompt-guarantee**: tratta un prompt come se fosse una garanzia. Se lo scenario contiene \"sempre\", \"ogni volta\", \"mai\", \"obbligatorio\", cerca la risposta con l'hook.\n\n## Come appare in Python\n\nUn hook nell'Agent SDK è una funzione asincrona registrata su un evento, con un *matcher* che filtra i tool a cui si applica. Questo esempio blocca i comandi shell che contengono pattern pericolosi:\n\n```python\nfrom claude_agent_sdk import ClaudeAgentOptions, HookMatcher\n\nVIETATI = [\"rm -rf\", \"git push --force\", \"DROP TABLE\"]\n\nasync def blocca_comandi_pericolosi(input_data, tool_use_id, context):\n    comando = input_data[\"tool_input\"].get(\"command\", \"\")\n    if any(p in comando for p in VIETATI):\n        return {\n            \"hookSpecificOutput\": {\n                \"hookEventName\": input_data[\"hook_event_name\"],\n                \"permissionDecision\": \"deny\",\n                \"permissionDecisionReason\": \"Comando nella deny-list\",\n            }\n        }\n    return {}  # nessuna decisione: valgono i permessi normali\n\noptions = ClaudeAgentOptions(\n    hooks={\"PreToolUse\": [HookMatcher(matcher=\"Bash\", hooks=[blocca_comandi_pericolosi])]}\n)\n```\n\nNota il dettaglio: `permissionDecisionReason` viene comunicato al modello, che così capisce perché la chiamata è stata rifiutata e può cambiare strada.\n\n## Lo stesso principio in un loop custom\n\nSe non usi l'SDK e scrivi il loop sulla Messages API, il principio non cambia: è **il tuo harness**, non il modello, che deve:\n\n- imporre un **limite massimo di iterazioni**;\n- **loggare ogni chiamata** ai tool;\n- decidere **quando il loop finisce** (guardando `stop_reason`, non il testo della risposta).\n\nNel tuo agente mail→calendario, per esempio, \"non creare mai eventi nel passato\" non deve stare solo nel prompt: lo controlli nel codice prima di chiamare l'API del calendario, e se la data è passata rifiuti la chiamata con un messaggio d'errore che rimandi al modello.\n\n> 💡 Distingui \"cosa vorrei che il modello facesse\" (prompt) da \"cosa deve succedere comunque\" (codice). Il primo orienta, il secondo garantisce.\n\n> 🔧 Prova pratica: elenca tre regole che oggi il tuo agente finanza riceve solo nel system prompt. Per ognuna, decidi se è una preferenza (resta nel prompt) o un requisito (va in un hook o in un controllo nel codice).\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| hook | Codice eseguito dall'harness in un punto del ciclo di vita |\n| PreToolUse / PostToolUse | Eventi prima e dopo l'esecuzione di un tool |\n| matcher | Filtro che decide a quali tool si applica un hook |\n| permission mode | Quanto l'agente può agire senza conferma |\n| deny-list | Elenco di azioni o comandi vietati |\n| deterministic enforcement | Garanzia data dal codice, non dal comportamento del modello |\n| prompt-guarantee | Trappola: trattare un'istruzione nel prompt come garanzia |",
+      "punti_chiave": [
+        "Un agente SDK si definisce con system prompt, tool consentiti, permission mode, server MCP, subagent e hook.",
+        "Un'azione obbligatoria non deve dipendere dalla memoria del modello: va in un hook.",
+        "Gli hook girano come codice prima o dopo i tool e a inizio o fine sessione: il modello non può saltarli.",
+        "Parole come sempre, mai, ogni volta segnalano che la risposta giusta è un hook, non un prompt più forte.",
+        "In un loop custom è l'harness a imporre il limite di iterazioni, i log e la fine del loop."
+      ],
+      "quiz": [
+        {
+          "id": "m01-l3-q1",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Un agente costruito con l'Agent SDK a volte dimentica di eseguire il linter dopo aver modificato un file, nonostante il system prompt lo chieda esplicitamente. Qual è la correzione migliore?",
+          "opzioni": [
+            "Ripetere l'istruzione in maiuscolo all'inizio e alla fine del system prompt",
+            "Aggiungere un tool \"run_linter\" e descriverlo come obbligatorio",
+            "Registrare un hook che esegue il linter dopo ogni tool di modifica file",
+            "Passare a un modello più grande che segue meglio le istruzioni"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Un requisito che deve valere sempre va nel codice: un hook dopo il tool di modifica lo esegue in modo deterministico. Rafforzare il prompt è la trappola prompt-guarantee. Un tool \"obbligatorio\" resta a discrezione del modello. Un modello più grande riduce gli errori ma non dà garanzie."
+        },
+        {
+          "id": "m01-l3-q2",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Un'azienda vuole che nessun comando shell lanciato dal suo agente cancelli directory di produzione. Dove va implementato il controllo?",
+          "opzioni": [
+            "In un subagent dedicato che revisiona i comandi prima dell'esecuzione",
+            "In un paragrafo del system prompt che elenca i comandi vietati",
+            "In un hook prima di ogni chiamata al tool shell, che confronta il comando con una deny-list",
+            "Nella descrizione del tool shell, aggiungendo un avvertimento"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Il controllo deve avvenire prima dell'esecuzione e in modo deterministico: un hook prima della chiamata al tool può bloccarla. System prompt e descrizione del tool sono istruzioni che il modello può ignorare. Un subagent revisore è a sua volta un modello, quindi non dà una garanzia."
+        },
+        {
+          "id": "m01-l3-q3",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Hai scritto un loop custom sulla Messages API. In un test l'agente entra in un ciclo e chiama lo stesso tool 300 volte. Chi dovrebbe impedirlo?",
+          "opzioni": [
+            "L'harness, con un limite massimo di iterazioni imposto nel codice del loop",
+            "Il modello, con un'istruzione nel prompt sul numero massimo di passi",
+            "Il tool stesso, che dovrebbe rifiutare chiamate ripetute",
+            "L'API, che interrompe automaticamente i loop troppo lunghi"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il limite di iterazioni è responsabilità del tuo harness. Un'istruzione nel prompt non è una garanzia. Far rifiutare le ripetizioni al tool non copre i cicli su tool diversi. La Messages API è stateless e non sa che stai eseguendo un loop."
+        }
+      ]
+    },
+    {
+      "id": "m01-l4",
+      "titolo": "Diagnosticare un agente che si comporta male",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#14-diagnosing-a-misbehaving-agent",
+      "corpo": "## Leggere una traccia come un medico legge i sintomi\n\nUna parte del Dominio 1 è pura diagnosi: ti viene mostrata una **trace** (traccia: la sequenza di messaggi, chiamate ai tool e risultati di un agente) oppure la descrizione di un sintomo, e devi indicare **quale pattern manca o è applicato male**. Sono cinque, e conviene impararli come coppie sintomo → rimedio.\n\n| Sintomo nella traccia | Pattern mancante | Rimedio |\n|---|---|---|\n| Il loop non finisce mai, o finisce quando il modello scrive \"fatto\" | **Terminazione del loop** | Fermarsi su `stop_reason` (nessun altro `tool_use`) più un limite rigido di iterazioni |\n| Il contesto dell'orchestratore si riempie di risultati grezzi di ogni sotto-compito | **Isolamento dei subagent** | Delegare le letture pesanti a subagent che restituiscono una sintesi |\n| L'agente rifà ogni sessione il lavoro del giorno prima | **Memoria** | Salvare decisioni e progressi in un archivio o file letto all'avvio |\n| La qualità cala nelle sessioni lunghe; le istruzioni iniziali vengono ignorate | **Gestione della context window** | Potare vecchi output dei tool, compattare la storia, o ripartire da una sintesi |\n| Un'azione importante è stata eseguita senza che nessuno la controllasse | **Checkpoint di approvazione** | Un hook o un passo di approvazione umana prima di quel tool |\n\n## 1. Terminazione\n\nIl modo sbagliato di chiudere un loop è **leggere il testo** del modello: \"se la risposta contiene 'ho finito', esci\". Il modello può scrivere \"fatto\" e poi chiedere un altro tool, oppure non scriverlo mai. Il segnale corretto è strutturato: quando la risposta ha `stop_reason` diverso da `tool_use` (tipicamente `end_turn`), il modello non chiede più tool. A questo aggiungi sempre un **tetto di iterazioni** nel codice, come rete di sicurezza.\n\n```python\nfor passo in range(MAX_PASSI):\n    risposta = client.messages.create(model=MODELLO, max_tokens=4096,\n                                      tools=tools, messages=messages)\n    if risposta.stop_reason != \"tool_use\":\n        break                      # niente più tool: il turno è concluso\n    messages.append({\"role\": \"assistant\", \"content\": risposta.content})\n    messages.append({\"role\": \"user\", \"content\": esegui_tool(risposta.content)})\nelse:\n    segnala_limite_raggiunto()     # il tetto è scattato\n```\n\n> ⚠️ Trappola d'esame: \"fai cercare al codice la parola DONE nella risposta\" è sempre sbagliato. Mai decidere il flusso del programma analizzando la prosa del modello.\n\n## 2. Isolamento\n\nSe un orchestratore fa da solo dieci ricerche web e tiene tutti i risultati grezzi nel proprio contesto, presto il contesto è pieno di rumore e la qualità della sintesi finale scende. La cura è mandare le letture pesanti a subagent, ciascuno con il proprio contesto, che restituiscono solo un riassunto.\n\n## 3. Memoria\n\nLa Messages API è stateless e ogni nuova sessione parte vuota. Se il tuo agente finanza ogni lunedì ricategorizza da zero tutte le spese dell'anno, gli manca una **memoria**: un file o un database dove salvare \"categorie già decise\" e \"ultimo estratto elaborato\", da leggere all'avvio.\n\n## 4. Gestione del contesto\n\nNelle sessioni lunghe il contesto si riempie di output vecchi dei tool. Il sintomo tipico è che la qualità cala verso la fine e le istruzioni iniziali sembrano dimenticate. Rimedi: eliminare i risultati dei tool ormai inutili, compattare la storia in un riassunto, oppure chiudere e aprire una sessione nuova partendo da una sintesi.\n\n> 💡 Distinguere memoria e gestione del contesto: la memoria risolve il problema *tra* sessioni (si dimentica tutto ogni volta); la gestione del contesto risolve il problema *dentro* una sessione lunga (troppa roba accumulata).\n\n## 5. Checkpoint di approvazione\n\nSe nella traccia vedi che l'agente ha inviato una mail a un cliente, cancellato dati o eseguito un pagamento senza che nessuno guardasse, manca un **checkpoint**: un hook o un passo di approvazione umana prima di quel tool specifico. Nel tuo agente mail→calendario, accettare un invito a nome tuo è un'azione consequenziale; leggere la casella no.\n\n## Come affrontare le domande di diagnosi\n\n1. Individua il **sintomo** principale (cosa va storto, e quando).\n2. Collegalo a **uno** dei cinque pattern.\n3. Scarta le risposte che \"curano\" un sintomo diverso: un modello più grande, più tool, un prompt più lungo raramente sono il rimedio a un pattern mancante.\n\n> 🔧 Prova pratica: apri i log del tuo agente mail→calendario e cerca un caso in cui ha fatto qualcosa di strano. Prova a classificarlo in uno dei cinque pattern e scrivi il rimedio in una riga.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| trace | Registro di messaggi, chiamate ai tool e risultati di un agente |\n| loop termination | Regola con cui il loop dell'agente si ferma |\n| iteration cap | Numero massimo di giri del loop, imposto dal codice |\n| subagent isolation | Contesti separati per i sotto-compiti |\n| memory | Stato salvato e riletto tra una sessione e l'altra |\n| context window | Quantità massima di token che il modello vede in una richiesta |\n| compaction | Sostituire la storia lunga con un riassunto |\n| approval checkpoint | Pausa per approvazione prima di un'azione consequenziale |",
+      "punti_chiave": [
+        "Cinque pattern: terminazione, isolamento, memoria, gestione del contesto, approvazione.",
+        "Il loop si ferma su stop_reason più un tetto di iterazioni, mai analizzando il testo.",
+        "Contesto dell'orchestratore pieno di dati grezzi: servono subagent che restituiscono sintesi.",
+        "Lavoro rifatto a ogni sessione: manca la memoria. Qualità che cala nella sessione: manca la gestione del contesto.",
+        "Azione consequenziale senza controllo: serve un checkpoint con hook o approvazione umana."
+      ],
+      "quiz": [
+        {
+          "id": "m01-l4-q1",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Nella traccia di un agente, il codice esce dal loop quando la risposta contiene la parola \"COMPLETATO\". A volte il loop termina mentre il modello stava ancora chiedendo un tool, altre volte non termina mai. Quale pattern è applicato male?",
+          "opzioni": [
+            "Memoria: l'agente non ricorda di aver finito",
+            "Terminazione: va usato stop_reason con un tetto di iterazioni",
+            "Isolamento: servono subagent per i tool",
+            "Gestione del contesto: la storia è troppo lunga"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Decidere la fine del loop analizzando la prosa è l'errore classico di terminazione: il segnale corretto è stop_reason, con un limite di iterazioni come rete di sicurezza. Memoria, contesto e isolamento riguardano altri sintomi."
+        },
+        {
+          "id": "m01-l4-q2",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Un agente di ricerca lavora bene nei primi 20 passi, poi inizia a ignorare il formato di output chiesto all'inizio e ripete ricerche già fatte. La sessione dura ore e accumula molti risultati dei tool. Cosa manca?",
+          "opzioni": [
+            "Un checkpoint di approvazione umana",
+            "Un modello con una context window più grande",
+            "La gestione della context window: potare o compattare la storia",
+            "Una memoria persistente tra sessioni"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Qualità che cala dentro una sessione lunga e istruzioni iniziali ignorate indicano un contesto sovraccarico: la cura è potare o compattare. La memoria serve tra sessioni diverse. Una finestra più grande rimanda il problema. L'approvazione non c'entra con il sintomo."
+        },
+        {
+          "id": "m01-l4-q3",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Un agente di supporto ha emesso un rimborso di 4.000 euro a un cliente senza che nessuno lo verificasse. Il rimborso era sbagliato. Quale rimedio affronta la causa?",
+          "opzioni": [
+            "Un'istruzione nel system prompt per essere prudente con i rimborsi",
+            "Un hook o un passo di approvazione umana prima del tool di rimborso",
+            "Un subagent che ricontrolla tutti i ticket chiusi a fine giornata",
+            "Più esempi di rimborsi corretti nel prompt"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Un'azione consequenziale eseguita senza controllo indica che manca un checkpoint prima del tool. Prompt prudente ed esempi orientano il modello ma non garantiscono nulla. Un controllo a fine giornata arriva quando il denaro è già uscito."
+        },
+        {
+          "id": "m01-l4-q4",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Ogni mattina un agente di triage rilegge tutte le 3.000 issue del repository, comprese quelle già classificate nei giorni precedenti. Cosa manca?",
+          "opzioni": [
+            "Isolamento dei subagent",
+            "Terminazione del loop",
+            "Gestione del contesto con compaction",
+            "Memoria: salvare i progressi e rileggerli all'avvio"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Rifare a ogni sessione il lavoro già fatto è il sintomo della memoria mancante. La compaction lavora dentro una singola sessione. Isolamento e terminazione non spiegano perché il lavoro venga ripetuto."
+        }
+      ]
+    }
+  ],
+  "flashcard": [
+    {
+      "fronte": "Test delle quattro domande prima di scegliere un agente",
+      "retro": "Complessità, valore, fattibilità e costo dell'errore. Se anche una sola risposta è no, scegli una soluzione più semplice (workflow o single call)."
+    },
+    {
+      "fronte": "Workflow vs agent: la differenza chiave",
+      "retro": "Nel workflow l'ordine dei passi lo decide il tuo codice. Nell'agente lo decide il modello, in un loop."
+    },
+    {
+      "fronte": "Quando è giustificata una gerarchia orchestrator-subagent?",
+      "retro": "Quando i sotto-compiti sono indipendenti. Ogni subagent lavora in un contesto isolato e restituisce una sintesi all'orchestratore."
+    },
+    {
+      "fronte": "Agent SDK vs Managed Agents",
+      "retro": "Con l'Agent SDK il loop lo fornisce l'SDK ma l'esecuzione la ospiti tu. Con Managed Agents loop ed esecuzione li gestisce Anthropic, in una sandbox per sessione."
+    },
+    {
+      "fronte": "Indizio: \"i dati non possono uscire dalla nostra rete\"",
+      "retro": "Serve un harness self-hosted, come l'Agent SDK o un loop custom, non un runtime gestito."
+    },
+    {
+      "fronte": "Principio degli hook",
+      "retro": "Un'azione obbligatoria non deve dipendere dal fatto che il modello se ne ricordi: la metti in un hook, che viene eseguito come codice in un punto del ciclo di vita."
+    },
+    {
+      "fronte": "Come si termina correttamente un loop agentico?",
+      "retro": "Quando stop_reason non è più tool_use, più un tetto rigido di iterazioni nel codice. Mai analizzando il testo della risposta."
+    },
+    {
+      "fronte": "Memoria vs gestione del contesto",
+      "retro": "La memoria serve tra sessioni, per non rifare il lavoro. La gestione del contesto serve dentro una sessione lunga, potando o compattando la storia."
+    },
+    {
+      "fronte": "Trappola prompt-guarantee",
+      "retro": "Credere che un'istruzione nel system prompt garantisca un comportamento. Per i requisiti obbligatori servono hook o controlli nel codice."
+    }
+  ],
+  "quiz_modulo": [
+    {
+      "id": "m01-qm-q1",
+      "dominio": "d1",
+      "tipo": "singola",
+      "domanda": "Un servizio deve tradurre ogni giorno 500 schede prodotto dall'italiano all'inglese, mantenendo invariati i codici SKU. Quale soluzione ha il miglior rapporto tra costo e affidabilità?",
+      "opzioni": [
+        "Un agente che decide per ogni scheda se tradurla o riscriverla",
+        "Un orchestratore che assegna ogni lingua a un subagent dedicato",
+        "Una single call per scheda, con controllo nel codice che gli SKU siano invariati",
+        "Un agente gestito con sessioni lunghe che traduce tutto il catalogo"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "Ogni scheda è un compito indipendente e ben definito: basta una single call, e il controllo sugli SKU nel codice garantisce il requisito. Un agente è la trappola agent-by-default. Con una sola lingua di arrivo, un subagent per lingua non ha senso. Una sessione lunga aggiunge costi e rischio di degrado del contesto."
+    },
+    {
+      "id": "m01-qm-q2",
+      "dominio": "d1",
+      "tipo": "multipla",
+      "domanda": "Quali requisiti di uno scenario spingono verso un workflow invece che verso un agente? Scegli 2 risposte.",
+      "opzioni": [
+        "Bassa tolleranza agli errori sul risultato finale",
+        "Percorso di risoluzione impossibile da prevedere in anticipo",
+        "Obbligo di ricostruire per gli auditor ogni passo eseguito",
+        "Necessità di esplorare fonti diverse a seconda dei casi",
+        "Input molto eterogenei che richiedono strategie diverse"
+      ],
+      "corrette": [
+        0,
+        2
+      ],
+      "spiegazione": "Bassa tolleranza all'errore e vincoli di audit favoriscono passi definiti e loggati in anticipo, cioè un workflow. Percorso imprevedibile, esplorazione e strategie variabili sono invece i segnali che giustificano un agente."
+    },
+    {
+      "id": "m01-qm-q3",
+      "dominio": "d1",
+      "tipo": "singola",
+      "domanda": "Un team vuole un agente per la revisione del codice che giri nella propria VPC, con un flusso di controllo standard e i tool integrati per file e shell. Quale opzione richiede meno codice da scrivere rispettando il vincolo?",
+      "opzioni": [
+        "Claude Agent SDK ospitato nella VPC",
+        "Managed Agents con sandbox per sessione",
+        "Un loop custom sulla Messages API, scritto da zero",
+        "Un framework a grafo con orchestrazione multi-agente"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "L'Agent SDK fornisce già loop, tool per file e shell, hook e permessi, e gira sull'infrastruttura del team. Un loop custom richiede di scrivere tutto. Managed Agents esegue fuori dalla VPC. Un framework multi-agente aggiunge complessità che il caso non richiede."
+    },
+    {
+      "id": "m01-qm-q4",
+      "dominio": "d1",
+      "tipo": "singola",
+      "domanda": "Il system prompt di un agente dice \"Prima di inviare una mail esterna chiedi SEMPRE conferma all'utente\". Nei log trovi due mail partite senza conferma. Cosa fai?",
+      "opzioni": [
+        "Sposti l'istruzione all'inizio del system prompt e la ripeti",
+        "Aggiungi esempi few-shot in cui l'agente chiede conferma",
+        "Rimuovi il tool di invio mail e chiedi all'agente di scrivere solo bozze",
+        "Aggiungi un hook prima del tool di invio mail che richiede approvazione"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "Un requisito \"sempre\" va reso deterministico con un hook che blocca il tool finché l'approvazione non arriva. Spostare l'istruzione o aggiungere esempi resta una richiesta al modello. Togliere il tool elimina una funzione necessaria invece di controllarla."
+    },
+    {
+      "id": "m01-qm-q5",
+      "dominio": "d1",
+      "tipo": "singola",
+      "domanda": "Un orchestratore di ricerca chiama direttamente 15 volte un tool di web search e conserva tutte le pagine nel proprio contesto. La sintesi finale è confusa e costosa. Quale correzione affronta la causa?",
+      "opzioni": [
+        "Delegare le ricerche a subagent che restituiscono solo un riassunto",
+        "Aumentare max_tokens della risposta finale",
+        "Aggiungere un tetto di 5 iterazioni al loop",
+        "Passare a un modello con context window più grande"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "Il contesto dell'orchestratore è pieno di materiale grezzo: è un problema di isolamento, che si risolve con subagent che restituiscono sintesi. max_tokens limita l'output, non il rumore in input. Un tetto più basso taglia la ricerca senza risolvere il problema. Una finestra più grande accetta più rumore ma costa di più."
+    },
+    {
+      "id": "m01-qm-q6",
+      "dominio": "d1",
+      "tipo": "multipla",
+      "domanda": "Stai rivedendo un loop agentico scritto da un collega. Quali due scelte sono corrette? Scegli 2 risposte.",
+      "opzioni": [
+        "Uscire dal loop quando stop_reason è diverso da tool_use",
+        "Uscire dal loop quando il testo contiene \"ho finito\"",
+        "Imporre nel codice un numero massimo di iterazioni",
+        "Chiedere al modello nel prompt di non superare 10 passi",
+        "Lasciare che sia l'API a interrompere i loop troppo lunghi"
+      ],
+      "corrette": [
+        0,
+        2
+      ],
+      "spiegazione": "La terminazione corretta usa il segnale strutturato stop_reason più un tetto imposto dall'harness. Analizzare la prosa è fragile, un limite scritto nel prompt non è garantito e la Messages API, essendo stateless, non conosce il tuo loop."
+    },
+    {
+      "id": "m01-qm-q7",
+      "dominio": "d1",
+      "tipo": "singola",
+      "domanda": "Un'azienda propone un sistema con un orchestratore e quattro subagent per rispondere alla domanda \"Qual è l'orario di apertura del negozio di Milano?\" usando una tabella interna. Come valuti la proposta?",
+      "opzioni": [
+        "Eccessiva: è un compito stretto, basta una single call o un lookup",
+        "Corretta, se ogni subagent usa un modello diverso",
+        "Da rivedere: basta un solo agente con quattro subagent sequenziali",
+        "Corretta, perché i subagent riducono la latenza"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "È una domanda puntuale su un solo dominio: una gerarchia aggiunge solo costi di hand-off. Più subagent aumentano la latenza invece di ridurla, cambiare modello non risolve il problema architetturale e i subagent sequenziali sono la stessa gerarchia."
+    },
+    {
+      "id": "m01-qm-q8",
+      "dominio": "d1",
+      "tipo": "singola",
+      "domanda": "Un agente che gestisce migrazioni di database ogni giorno ricomincia l'analisi dello schema da zero, anche se le decisioni del giorno prima erano già state prese. Quale pattern manca?",
+      "opzioni": [
+        "Checkpoint di approvazione",
+        "Terminazione del loop",
+        "Isolamento in subagent",
+        "Memoria persistente letta all'avvio della sessione"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "Ripetere a ogni sessione il lavoro già fatto indica che manca la memoria: le decisioni vanno salvate e rilette all'avvio. Gli altri pattern rispondono a sintomi diversi (azioni non controllate, loop che non finiscono, contesto pieno di dati grezzi)."
+    },
+    {
+      "id": "m01-qm-q9",
+      "dominio": "d1",
+      "tipo": "singola",
+      "domanda": "Quale scenario soddisfa meglio tutte e quattro le domande del test prima di costruire un agente?",
+      "opzioni": [
+        "Investigare un incidente di produzione leggendo log e codice, producendo una diagnosi che un ingegnere rilegge",
+        "Convertire 10.000 date dal formato americano a quello europeo",
+        "Eseguire in autonomia trasferimenti di denaro tra conti dei clienti",
+        "Assegnare una di tre etichette a ciascuna recensione di un prodotto"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "L'investigazione è davvero multi-step, ha valore alto, è un compito in cui il modello è capace e l'errore si intercetta perché un umano rilegge. Convertire date ed etichettare recensioni non superano la domanda sulla complessità. I trasferimenti autonomi non superano quella sul costo dell'errore."
+    }
+  ]
+}

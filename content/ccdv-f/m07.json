@@ -1,0 +1,462 @@
+{
+  "id": "m07",
+  "numero": 7,
+  "titolo": "Prompt e context engineering",
+  "domini": [
+    "d6"
+  ],
+  "intro": "In questo modulo impari a gestire il contesto nelle sessioni lunghe, a rivedere un prompt guidato dalle evaluation, a ottenere output strutturato affidabile e a costruire risposte ancorate ai documenti con citazioni. Il dominio 6 vale il 15% dell'esame (circa 9 domande): è il terzo per peso e gli item chiedono quasi sempre di scegliere la leva giusta partendo da un sintomo.",
+  "lezioni": [
+    {
+      "id": "m07-l1",
+      "titolo": "Il contesto nelle sessioni lunghe",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#61-context-in-long-running-sessions",
+      "corpo": "## Perché il contesto si \"consuma\"\n\nOgni richiesta alla Messages API rimanda al modello l'intera conversazione: system prompt, messaggi, chiamate ai tool e relativi risultati. Nelle sessioni brevi non ci pensi. In quelle lunghe, come un agente che lavora per un'ora su un repository o il tuo agente mail→calendario che scorre cento email una dopo l'altra, il **context window** (la quantità massima di token che il modello vede in una richiesta) si riempie. A quel punto la qualità peggiora molto prima che il limite venga raggiunto.\n\nL'esame ti chiede di riconoscere il *sintomo* e scegliere la cura giusta. Prima però serve un fatto sul modo in cui il modello legge.\n\n## L'attenzione privilegia i bordi\n\nLe informazioni all'inizio e alla fine del contesto vengono usate meglio di quelle sepolte nel mezzo. In pratica:\n\n- le regole che non devono mai saltare (formato, vincoli, divieti) vanno nel system prompt, quindi all'inizio;\n- il compito specifico e la domanda vanno in fondo, subito prima della risposta;\n- un fatto critico infilato a metà di 80.000 token di log è un fatto che rischi di perdere.\n\n> ⚠️ Una risposta che propone di \"aggiungere l'istruzione importante in mezzo ai documenti, vicino al punto pertinente\" è quasi sempre sbagliata: i fatti critici stanno ai bordi.\n\n## Due malattie diverse: bloat e drift\n\nLe domande d'esame distinguono due problemi che sembrano simili.\n\n- **Bloat** (gonfiore): il contesto si è riempito di materiale non più utile. Vecchi tool result, file letti e poi scartati, tentativi falliti. Il modello deve farsi strada tra il rumore, risponde più lento e costa di più.\n- **Drift** (deriva): il modello perde di vista le istruzioni iniziali. Dopo molti turni smette di rispettare il formato richiesto o dimentica un vincolo dato all'inizio. Il drift è spesso la *conseguenza* del bloat: le istruzioni originali restano lì, ma pesano sempre meno.\n\nIl tuo agente finanza è un buon esempio. Se ogni chiamata a un tool restituisce l'elenco completo delle transazioni del mese, dopo venti chiamate il contesto è fatto per lo più di vecchie tabelle (bloat). Poi l'agente comincia a ignorare la regola \"non proporre mai vendite senza conferma\" (drift).\n\n## Le leve: pruning, compaction, subagent, sessione nuova\n\n| Leva | Cosa fa | Quando sceglierla |\n|---|---|---|\n| **Pruning** (context editing) | Rimuove in automatico contenuti vecchi, tipicamente i tool result ormai superati | Il problema è il rumore accumulato: tanti risultati di tool che non servono più |\n| **Compaction** | Sostituisce i turni più vecchi con un riassunto scritto dal modello | La conversazione è lunga ma la storia conta: servono le decisioni prese, non ogni parola |\n| **Subagent** | Delega un sottocompito pesante in lettura a un contesto separato; torna solo il report | Un compito richiede di leggere molto materiale di cui serve solo la sintesi |\n| **Sessione nuova** | Riparti da zero portando con te un riassunto delle decisioni | La storia è quasi tutta rumore, oppure il compito è cambiato |\n\nQualche dettaglio da sapere.\n\n**Context editing** è la funzione della piattaforma che ripulisce il contesto secondo regole, per esempio cancellando i tool result più vecchi quando si supera una soglia. Non riassume: toglie.\n\n**Compaction** invece riassume. Sulla Claude API esiste una compaction lato server: l'API sostituisce i turni più vecchi con un riassunto scritto da Claude, senza che tu debba scrivere codice di sintesi. Il punto chiave per l'esame: un buon riassunto conserva le istruzioni e le decisioni, così combatte il drift senza perdere il filo.\n\n**Subagent**: se il tuo agente mail→calendario deve leggere tre allegati PDF da 40 pagine per capire una data, può delegare la lettura a un subagent. Nel contesto principale torna solo \"la riunione è spostata al 14 alle 10:00\". I 60.000 token del PDF restano nel contesto del subagent.\n\n**Sessione nuova**: a volte la cosa più pulita è ricominciare. Se hai passato due ore a fare debug di un problema e ora vuoi lavorare su una funzione diversa, trascinarti dietro tutta la storia non aiuta. Scrivi un breve riassunto delle decisioni prese e parti da lì.\n\n> 💡 Regola pratica: *rumore* → pruning; *storia lunga ma utile* → compaction; *lettura pesante isolabile* → subagent; *compito cambiato o storia inservibile* → sessione nuova.\n\n## Come leggere uno scenario d'esame\n\nGli item descrivono un sintomo. Esercitati a tradurlo:\n\n- \"Dopo 40 turni l'agente ignora il formato JSON richiesto nel system prompt\" → drift. Compaction, oppure una sessione nuova che riparta dalle istruzioni.\n- \"Il 70% dei token di input sono risultati di ricerca di passi precedenti\" → bloat da tool result. Pruning.\n- \"L'agente deve analizzare 200 file per trovare dove viene usata una funzione, ma serve solo l'elenco\" → subagent.\n- \"L'utente passa da un refactoring a scrivere documentazione per un altro modulo\" → sessione nuova con riassunto.\n\n> ⚠️ Trappola: \"passa a un modello con un context window più grande\". Rimanda il problema e costa di più. Il bloat resta bloat anche con un milione di token.\n\n> 🔧 Prova pratica: nel tuo agente mail→calendario misura quanti token di input usa la ventesima email rispetto alla prima (il campo `usage.input_tokens` nella risposta). Se cresce in modo lineare, stai rimandando tutti i vecchi tool result: è il candidato ideale per il pruning.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| context window | Numero massimo di token che il modello vede in una richiesta |\n| bloat | Contesto pieno di materiale vecchio e inutile |\n| drift | Il modello perde le istruzioni originali durante una sessione lunga |\n| pruning / context editing | Rimozione automatica di contenuti vecchi, come i tool result |\n| compaction | Sostituzione della storia vecchia con un riassunto |\n| subagent | Agente con contesto separato a cui deleghi un sottocompito |\n",
+      "punti_chiave": [
+        "Le istruzioni critiche vanno all'inizio o alla fine del contesto, non a metà.",
+        "Bloat = contesto pieno di materiale vecchio; drift = il modello perde le istruzioni originali.",
+        "Pruning (context editing) toglie i vecchi tool result; compaction riassume la storia.",
+        "I subagent isolano letture pesanti: nel contesto principale torna solo il report.",
+        "Una sessione nuova con riassunto conviene quando il compito è cambiato o la storia è rumore."
+      ],
+      "quiz": [
+        {
+          "id": "m07-l1-q1",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "Un agente di code review lavora da 50 turni. Nell'ultimo quarto della sessione ha smesso di usare il formato di report richiesto nel system prompt, anche se il system prompt è ancora presente. Cosa descrive meglio il problema?",
+          "opzioni": [
+            "Bloat: ci sono troppi token di input e la latenza è salita",
+            "Drift: le istruzioni originali pesano sempre meno sotto la storia accumulata",
+            "Un limite del modello, che va sostituito con uno dal context window più ampio",
+            "Prompt injection arrivata da uno dei file analizzati durante la sessione"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Il modello che 'dimentica' un'istruzione ancora presente è drift. Il bloat è l'accumulo di contenuto inutile (spesso la causa), ma il sintomo descritto è la perdita delle istruzioni. Cambiare modello rimanda il problema. Nulla nello scenario indica un'istruzione malevola nei file."
+        },
+        {
+          "id": "m07-l1-q2",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "Nel tuo agente finanza, i log mostrano che il 75% dei token di input di ogni richiesta sono risultati di tool di turni precedenti, ormai superati. Le risposte restano corrette ma costi e latenza crescono. Quale leva scegli per prima?",
+          "opzioni": [
+            "Compaction di tutta la conversazione in un riassunto a ogni turno",
+            "Passare al modello di fascia più alta per gestire meglio il contesto",
+            "Pruning dei vecchi tool result tramite context editing",
+            "Spostare i tool result nel system prompt, così restano in cache"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Il problema è il rumore dei vecchi tool result: il pruning li rimuove senza toccare il resto. La compaction a ogni turno è sproporzionata e riassume anche ciò che serve. Il modello più grande costa di più e non toglie il rumore. Mettere dati volatili nel system prompt rompe il caching ed è la trappola cache-the-volatile."
+        },
+        {
+          "id": "m07-l1-q3",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "Un agente deve trovare in un repository di 300 file tutti i punti in cui viene chiamata una funzione deprecata. All'agente principale serve solo l'elenco finale. Qual è l'approccio migliore per il contesto?",
+          "opzioni": [
+            "Delegare la ricerca a un subagent che restituisce solo l'elenco dei punti trovati",
+            "Caricare tutti i 300 file nel contesto principale, così nulla sfugge",
+            "Mettere l'elenco dei file a metà del prompt, vicino all'istruzione rilevante",
+            "Aprire una sessione nuova per ogni file e unire a mano i risultati alla fine"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il subagent isola la lettura pesante: il suo contesto si riempie, quello principale riceve solo il report. Caricare tutto nel principale causa bloat. Mettere cose importanti a metà contesto va contro l'attenzione ai bordi. Una sessione per file non è un'architettura sensata e sposta il lavoro sull'umano."
+        }
+      ]
+    },
+    {
+      "id": "m07-l2",
+      "titolo": "Rivedere un prompt guidati dalle evaluation",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#62-revising-a-prompt-against-evaluations",
+      "corpo": "## Il punto di partenza: un'evaluation che fallisce\n\nNel dominio 6 la revisione di un prompt non è un esercizio di stile: parte da un **regression eval**, cioè una suite di casi di test con l'output atteso. Lo lanci e scopri un *gap* tra ciò che volevi e ciò che il modello produce. L'esame ti chiede quale modifica chiude quel gap **senza rompere i casi che già passavano**.\n\nImmagina il classificatore del tuo agente mail→calendario. Deve decidere se un'email contiene un appuntamento. La suite ha 120 email etichettate, e 9 falliscono: sono newsletter con date di eventi pubblici che l'agente scambia per inviti personali.\n\n## Le cinque leve di revisione\n\n### 1. Chiarezza dell'istruzione\n\nUn'istruzione vaga non è verificabile. \"Fai attenzione alle email ambigue\" non dice niente al modello e niente a te quando leggi i risultati. Meglio: \"Crea un evento solo se l'email è indirizzata personalmente all'utente e propone o conferma un incontro a cui l'utente partecipa. Le newsletter e gli annunci di eventi pubblici non sono appuntamenti\". Questa frase la puoi testare: per ogni email sai dire se è stata rispettata.\n\n> ⚠️ \"Sii attento\", \"sii preciso\", \"evita errori\" sono le risposte trappola classiche. Non cambiano il comportamento in modo misurabile.\n\n### 2. Posizione\n\nLe regole che valgono sempre vanno nel **system prompt**. Il materiale che cambia a ogni richiesta, cioè l'email da analizzare, va nel **user turn**. Mescolare le due cose crea confusione e rovina anche il prompt caching, perché la parte stabile non resta un prefisso identico tra le richieste.\n\n### 3. Esempi\n\nParti **zero-shot**, senza esempi. Se il formato o il giudizio sono difficili da descrivere a parole, aggiungi pochi esempi (**few-shot**, di solito 2-4). Il trucco che l'esame apprezza: includi almeno un esempio di **rifiuto corretto**, un caso in cui la risposta giusta è \"non fare niente\". Nel nostro scenario, un esempio di newsletter con data e la risposta \"nessun appuntamento\" insegna al modello cosa lasciar perdere.\n\nEsempi tutti positivi spingono il modello a vedere appuntamenti ovunque: è il rischio opposto a quello che vuoi correggere.\n\n### 4. Vincoli sull'output\n\nDi' cosa produrre e cosa omettere: lunghezza, struttura, campi. \"Rispondi con un solo oggetto con i campi `is_appointment` e `reason`; `reason` al massimo 20 parole; non riportare il testo dell'email\". Se ti serve un formato garantito, la leva giusta è structured outputs (lezione successiva), non un'istruzione più insistente.\n\n### 5. Sanitizzazione dell'input\n\nLe email contengono HTML, firme, citazioni di messaggi precedenti. Pulisci l'input o delimitalo chiaramente, per esempio con tag XML come `<email>...</email>`, così il modello non legge il markup o il testo citato come se fossero istruzioni. La stessa tecnica è anche una prima difesa contro la prompt injection (modulo Sicurezza).\n\n## Il ciclo corretto\n\n1. Esegui la suite e guarda **quali** casi falliscono e **perché**: raggruppa i fallimenti per causa.\n2. Scegli la leva che corrisponde alla causa. Newsletter scambiate per inviti? Istruzione più chiara più un esempio di rifiuto. JSON malformato? Vincoli di output o structured outputs.\n3. Cambia **una cosa alla volta**, così sai cosa ha funzionato.\n4. Rilancia **l'intera suite**, non solo i 9 casi falliti.\n5. Tieni i nuovi casi nella suite: il gap va chiuso e deve restare chiuso.\n\n> 💡 Se correggi i 9 fallimenti ma ne rompi 4 che prima passavano, non hai migliorato il prompt: hai spostato l'errore. L'esame premia la risposta che parla di rieseguire la suite completa.\n\n## Errori comuni negli scenari\n\n- Riscrivere tutto il prompt da zero dopo un singolo fallimento: perdi ciò che funzionava e non sai cosa ha fatto la differenza.\n- Aggiungere maiuscole e \"IMPORTANTE\" invece di chiarire il criterio.\n- Aggiungere venti esempi: il prompt diventa costoso, e il modello rischia di copiare gli esempi invece di generalizzare.\n- Testare la correzione solo sui casi falliti.\n- Cambiare modello prima di aver provato le leve di prompt. Un modello più grande può mascherare il problema, ma costa di più e non dimostra che hai capito la causa.\n\n> 🔧 Prova pratica: prendi 20 email reali dal tuo agente, etichettale a mano e salvale come suite. Introduci nel prompt la frase \"fai attenzione alle newsletter\" e misura. Poi sostituiscila con un criterio verificabile più un esempio di rifiuto e misura di nuovo. Confronta i due risultati.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| regression eval | Suite di test rieseguita a ogni modifica per scoprire regressioni |\n| zero-shot / few-shot | Prompt senza esempi / con pochi esempi |\n| system prompt | Istruzioni permanenti, separate dai messaggi |\n| user turn | Il messaggio con il materiale della singola richiesta |\n| input sanitization | Pulire o delimitare l'input prima di passarlo al modello |\n| output constraints | Vincoli su lunghezza, struttura e contenuto della risposta |\n",
+      "punti_chiave": [
+        "La revisione parte da un regression eval che mostra un gap tra atteso e ottenuto.",
+        "Le cinque leve: chiarezza, posizione, esempi, vincoli di output, sanitizzazione dell'input.",
+        "Istruzioni verificabili, non 'fai attenzione': devi poter dire se sono state rispettate.",
+        "Few-shot (2-4 esempi) quando il giudizio è difficile da descrivere, includendo un rifiuto corretto.",
+        "Dopo ogni modifica rilancia l'intera suite: il gap va chiuso e deve restare chiuso."
+      ],
+      "quiz": [
+        {
+          "id": "m07-l2-q1",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "Il classificatore di sicurezza del tuo team deve segnalare vulnerabilità nel codice. Il prompt dice: 'Sii molto attento alle vulnerabilità'. L'eval mostra che SQL injection e bypass dell'autenticazione vengono mancati nel 30% dei casi. Quale revisione è più efficace?",
+          "opzioni": [
+            "Ripetere 'sii molto attento' in maiuscolo all'inizio e alla fine del prompt",
+            "Elencare in modo verificabile le classi da segnalare, a partire da SQL injection e bypass dell'autenticazione",
+            "Passare al modello di fascia più alta lasciando invariato il prompt attuale",
+            "Aggiungere venti esempi di codice vulnerabile scelti tra i casi falliti"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Un'istruzione specifica e verificabile chiude il gap ed è testabile. Le maiuscole non rendono più chiaro un criterio vago. Cambiare tier prima di correggere il prompt è la trappola flagship-everywhere. Venti esempi presi dai casi falliti gonfiano il prompt e rischiano di adattarsi troppo a quei casi."
+        },
+        {
+          "id": "m07-l2-q2",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "L'agente calendario crea eventi anche per le newsletter con date di eventi pubblici. Vuoi aggiungere esempi al prompt. Quale set di esempi è più utile?",
+          "opzioni": [
+            "Tre inviti personali corretti con l'evento estratto per ciascuno",
+            "Un solo invito personale, perché un esempio basta a fissare il formato",
+            "Nessun esempio: gli esempi peggiorano sempre la generalizzazione",
+            "Due inviti personali e una newsletter con data, etichettata come 'nessun appuntamento'"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Includere un rifiuto corretto insegna al modello cosa lasciar perdere, che è proprio l'errore da correggere. Solo esempi positivi rafforzano la tendenza a vedere appuntamenti ovunque. 'Nessun esempio sempre' è falso: il few-shot serve quando il giudizio è difficile da descrivere."
+        },
+        {
+          "id": "m07-l2-q3",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "Hai modificato il prompt e i 9 casi che fallivano ora passano. Qual è il passo successivo corretto?",
+          "opzioni": [
+            "Rilanciare l'intera suite di regressione e aggiungere i nuovi casi alla suite",
+            "Rilasciare subito: i casi falliti sono stati corretti",
+            "Rilanciare solo i 9 casi per altre cinque volte, per controllare la stabilità",
+            "Chiedere a un LLM-as-judge se il nuovo prompt sembra migliore del vecchio"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "L'obiettivo è chiudere il gap senza rompere i casi che già passavano: serve la suite completa, con i nuovi casi aggiunti per il futuro. Rilasciare o ritestare solo i 9 casi ignora le regressioni. Un giudizio generico di un LLM sul prompt non sostituisce l'esecuzione dei test."
+        }
+      ]
+    },
+    {
+      "id": "m07-l3",
+      "titolo": "Output strutturato e parsing difensivo",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#63-structured-output-and-defensive-parsing",
+      "corpo": "## Il problema: il codice deve leggere la risposta\n\nQuando un programma consuma l'output del modello (il tuo agente finanza che estrae importi da un estratto conto, l'agente calendario che produce data, ora e titolo) ti serve un formato affidabile. L'esame su questo punto è netto: si chiede di **vincolare** il formato con le funzioni della piattaforma e di **parsare in modo difensivo**. La risposta sbagliata più comune è usare una regex sul testo grezzo.\n\n## Structured outputs\n\nLa funzione **structured outputs** vincola la risposta a uno **JSON Schema** che fornisci tu. Funziona tramite *constrained decoding*: durante la generazione il modello può produrre solo token compatibili con lo schema. Due forme:\n\n- **JSON outputs**: passi lo schema nel parametro `output_config.format` con `type: \"json_schema\"`. La risposta arriva come JSON valido nel blocco di testo. Negli SDK c'è un helper: in Python `client.messages.parse()` accetta un modello Pydantic e restituisce l'oggetto già validato in `parsed_output`.\n- **Strict tool use**: aggiungi `strict: true` alla definizione di un tool. Così gli argomenti con cui il modello chiama il tool rispettano lo `input_schema`.\n\nLe due forme si possono usare insieme: la prima controlla *cosa risponde* il modello, la seconda *come chiama* i tuoi tool.\n\n```python\nfrom pydantic import BaseModel\n\nclass Evento(BaseModel):\n    titolo: str\n    data: str          # ISO 8601, es. \"2026-12-14\"\n    ora_inizio: str\n    partecipanti: list[str]\n\nresp = client.messages.parse(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=1024,\n    output_format=Evento,\n    messages=[{\"role\": \"user\", \"content\": f\"Estrai l'evento da: <email>{testo}</email>\"}],\n)\nevento = resp.parsed_output\n```\n\nAlcuni limiti dello schema da conoscere: gli oggetti devono avere `additionalProperties: false`, e vincoli come `minimum` o `maxLength` non sono supportati dal grammar. Gli SDK li spostano nella descrizione del campo e li ricontrollano lato client.\n\n## Perché parsare comunque in modo difensivo\n\nStructured outputs riduce quasi a zero gli errori di sintassi, ma ci sono casi in cui l'output **non** rispetta lo schema:\n\n- `stop_reason: \"refusal\"`: il modello ha rifiutato per motivi di sicurezza. Il rifiuto ha la precedenza sullo schema.\n- `stop_reason: \"max_tokens\"`: la risposta è stata troncata e il JSON è incompleto.\n\nQuindi il codice robusto fa sempre questi passi, in quest'ordine:\n\n1. **Controlla `stop_reason`** prima di toccare il contenuto.\n2. Estrai il blocco di testo e usa un **vero parser JSON** (`json.loads`), mai una regex.\n3. **Valida** contro lo schema (con Pydantic o `jsonschema`) prima di passare i dati a valle.\n4. Gestisci il **fallback**: rifiuto registrato in modo esplicito, troncamento con `max_tokens` più alto o input diviso, JSON non valido inviato a un ciclo di retry con validazione.\n\n```python\ndef leggi_evento(resp):\n    if resp.stop_reason == \"refusal\":\n        log.warning(\"rifiuto: nessun evento creato\")\n        return None\n    if resp.stop_reason == \"max_tokens\":\n        raise OutputTroncato(\"aumenta max_tokens o accorcia l'email\")\n    testo = next(b.text for b in resp.content if b.type == \"text\")\n    dati = json.loads(testo)              # parser vero\n    return Evento.model_validate(dati)    # validazione prima dell'uso\n```\n\n> ⚠️ Trappola \"prompt-guarantee\": \"aggiungi al prompt *rispondi SOLO con JSON valido*\". Un'istruzione è probabilistica, uno schema imposto in decodifica no. Se lo scenario chiede una garanzia, la risposta è structured outputs più parsing difensivo.\n\n## Prefill: non c'è più\n\nUn tempo per forzare il formato si usava il **prefill**: si scriveva l'inizio del turno dell'assistente (per esempio `{`) e il modello continuava da lì. Sui modelli attuali una richiesta che termina con un turno assistant precompilato viene **rifiutata con un errore 400**. Le alternative:\n\n- per il **formato**: structured outputs;\n- per **saltare i preamboli** (\"Ecco il JSON richiesto:\"): un'istruzione diretta nel prompt.\n\nPrefill e JSON outputs, tra l'altro, sono documentati come incompatibili.\n\n> 💡 Se in un item vedi un prefill usato su un modello recente e un errore 400, la correzione è togliere il prefill e usare structured outputs, non riprovare la richiesta.\n\n## Enum e maiuscole\n\nUn dettaglio utile nella pratica: structured outputs non garantisce le maiuscole e minuscole dei valori `enum`. Il modello potrebbe restituire `\"Riunione\"` dove lo schema dice `\"riunione\"`. Confronta gli enum ignorando maiuscole e minuscole, ed evita valori che differiscono solo per quello.\n\n> 🔧 Prova pratica: nel tuo agente finanza sostituisci il parsing con regex di un importo con un modello Pydantic passato a `messages.parse()`. Poi abbassa `max_tokens` a 20 e verifica che il codice gestisca `max_tokens` invece di andare in crash.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| structured outputs | Funzione che vincola la risposta a uno JSON Schema |\n| `output_config.format` | Parametro della richiesta che contiene lo schema della risposta |\n| strict tool use | `strict: true` su un tool: argomenti conformi allo schema |\n| defensive parsing | Controllo di `stop_reason`, parser JSON, validazione, fallback |\n| prefill | Precompilare il turno assistant: rifiutato (400) sui modelli attuali |\n| refusal | `stop_reason` di un rifiuto per sicurezza |\n",
+      "punti_chiave": [
+        "Structured outputs vincola la risposta a uno JSON Schema via output_config.format (o messages.parse() negli SDK).",
+        "strict: true su un tool garantisce argomenti conformi allo input_schema.",
+        "Parsing difensivo: controlla stop_reason, usa un parser JSON, valida lo schema, gestisci il fallback.",
+        "Refusal e max_tokens possono produrre output fuori schema anche con structured outputs.",
+        "Il prefill non è più supportato sui modelli attuali (errore 400): usa structured outputs o un'istruzione diretta.",
+        "Mai regex sul testo grezzo per estrarre dati strutturati."
+      ],
+      "quiz": [
+        {
+          "id": "m07-l3-q1",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "Un servizio estrae dati da fatture con structured outputs attivo. Ogni tanto il codice va in crash su json.loads. I log mostrano che in quei casi stop_reason è 'max_tokens'. Quale correzione è giusta?",
+          "opzioni": [
+            "Sostituire json.loads con una regex che recupera i campi anche da JSON parziale",
+            "Aggiungere al prompt 'assicurati che il JSON sia sempre completo'",
+            "Controllare stop_reason prima del parsing e gestire il troncamento aumentando max_tokens o dividendo l'input",
+            "Disattivare structured outputs, che è la causa dei JSON troncati"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Una risposta troncata non può essere JSON valido: va intercettata tramite stop_reason e gestita alla causa. La regex su testo grezzo è l'anti-pattern d'esame. Un'istruzione non impedisce il limite di token (prompt-guarantee). Structured outputs non causa il troncamento: lo causa max_tokens."
+        },
+        {
+          "id": "m07-l3-q2",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "Un team migra un'integrazione a un modello Claude attuale. La vecchia richiesta terminava con un turno assistant contenente '{' per forzare il JSON, e ora riceve un errore 400. Cosa fai?",
+          "opzioni": [
+            "Riprovi la richiesta con backoff esponenziale, perché il 400 è temporaneo",
+            "Togli il turno assistant precompilato e usi structured outputs per il formato",
+            "Sposti il '{' alla fine del system prompt, che ha lo stesso effetto",
+            "Torni al modello precedente fissando la versione, per non toccare il codice"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Il prefill dell'ultimo turno assistant è rifiutato sui modelli attuali; structured outputs lo sostituisce per il controllo del formato. Ritentare un 400 è la trappola retry-everything. Un '{' nel system prompt non vincola nulla. Restare sul vecchio modello evita il problema invece di risolverlo."
+        },
+        {
+          "id": "m07-l3-q3",
+          "dominio": "d6",
+          "tipo": "multipla",
+          "domanda": "Stai irrobustendo il parser dell'agente finanza che legge un oggetto JSON con gli importi delle transazioni. Quali due pratiche fanno parte del parsing difensivo? Scegli 2 risposte.",
+          "opzioni": [
+            "Validare l'oggetto contro lo schema prima di passarlo al codice che registra le spese",
+            "Estrarre gli importi con una regex sul testo della risposta, più tollerante del parser",
+            "Gestire stop_reason 'refusal' in modo esplicito, registrandolo invece di ignorarlo",
+            "Considerare superfluo il controllo di stop_reason quando structured outputs è attivo",
+            "Ritentare all'infinito finché il JSON non risulta valido"
+          ],
+          "corrette": [
+            0,
+            2
+          ],
+          "spiegazione": "Validare lo schema e gestire i rifiuti in modo esplicito sono passi del parsing difensivo. La regex sul testo grezzo è l'anti-pattern. Anche con structured outputs, refusal e max_tokens possono produrre output fuori schema, quindi stop_reason va controllato. I retry infiniti non sono un fallback: servono un limite e la gestione della causa."
+        }
+      ]
+    },
+    {
+      "id": "m07-l4",
+      "titolo": "Grounding e citazioni",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#64-grounding-and-citations",
+      "corpo": "## Cosa significa \"grounded\"\n\nUna risposta è **grounded** (ancorata) quando si basa solo su documenti che fornisci tu, e non su ciò che il modello \"ricorda\". È il cuore delle applicazioni di domanda e risposta su documenti aziendali, contratti, manuali. Per l'esame una richiesta grounded ha quattro ingredienti:\n\n1. i **documenti** dentro la richiesta;\n2. l'istruzione di rispondere **solo** in base a quei documenti;\n3. l'istruzione di **citare** il passaggio che sostiene ogni affermazione;\n4. il **permesso esplicito di dire \"non trovato\"** quando i documenti non contengono la risposta.\n\nIl quarto punto è quello che le domande d'esame mettono alla prova. Senza un'uscita di sicurezza il modello tende a riempire il vuoto con qualcosa di plausibile: è proprio l'allucinazione che volevi evitare. \"Se la risposta non è nei documenti, rispondi esattamente: *Non trovato nei documenti forniti*\" vale quanto l'istruzione di usare solo i documenti.\n\n> ⚠️ Anti-pattern d'esame: grounding senza il permesso di dire \"non trovato\". Se tra le opzioni c'è un prompt che chiede solo \"rispondi usando i documenti\", manca un pezzo.\n\n## La funzione citations dell'API\n\nPuoi chiedere le citazioni a parole, ma la piattaforma offre di più. Con **citations** attivi le citazioni su ciascun blocco documento con `\"citations\": {\"enabled\": true}`. La risposta contiene blocchi di testo con un elenco di citazioni, e ognuna riporta il **testo esatto citato** e la sua posizione nel documento (caratteri per il testo semplice, pagine per i PDF). Vantaggi:\n\n- il testo citato viene estratto dal documento, non riscritto dal modello, quindi puoi mostrarlo all'utente come prova;\n- puoi verificare in automatico che ogni affermazione abbia una fonte.\n\n```python\ndocumento = {\n    \"type\": \"document\",\n    \"source\": {\"type\": \"text\", \"media_type\": \"text/plain\", \"data\": contratto},\n    \"title\": \"Contratto affitto 2026\",\n    \"citations\": {\"enabled\": True},\n}\nresp = client.messages.create(\n    model=\"claude-sonnet-5-5\",\n    max_tokens=1024,\n    messages=[{\"role\": \"user\", \"content\": [\n        documento,\n        {\"type\": \"text\", \"text\": \"Qual è il preavviso per la disdetta? \"\n         \"Rispondi solo dal contratto; se non c'è, di' che non è indicato.\"},\n    ]}],\n)\n```\n\n> ⚠️ Fatto d'esame: **citations e structured outputs non si combinano** nella stessa richiesta. Le citazioni richiedono blocchi di citazione intercalati al testo, in conflitto con uno schema JSON rigido, e l'API risponde con un errore 400. Se lo scenario chiede entrambe le cose, la risposta non è \"attivale tutte e due\".\n\n## Documenti interi o retrieval?\n\nIl secondo tipo di domanda riguarda *come* portare i documenti nel contesto. Decidono tre fattori: **dimensione** del corpus, **costo**, **freschezza**.\n\n| Situazione | Approccio |\n|---|---|\n| Corpus piccolo e stabile che entra comodamente nel contesto | Passalo intero e usa il prompt caching |\n| Corpus grande, o solo pochi passaggi servono per ogni domanda | Recupera solo i passaggi rilevanti (RAG o ricerca agentica con tool) |\n| Contenuti che cambiano continuamente | Recupera al momento della richiesta, così la risposta riflette la versione attuale |\n\nQualche esempio:\n\n- Il regolamento interno di 30 pagine che usa il tuo assistente HR: piccolo e stabile. Passalo intero e mettilo in cache, così paghi poco le letture successive.\n- 15.000 ticket di supporto storici: troppi per il contesto. Serve retrieval, con un indice vettoriale (**RAG**, *retrieval-augmented generation*) oppure un agente che cerca con tool di ricerca.\n- I prezzi e le posizioni del tuo portafoglio nell'agente finanza: cambiano ogni giorno. Recuperali con un tool al momento della domanda, non metterli in un documento fisso o in cache.\n\n> 💡 Trappola \"cache-the-volatile\": mettere in cache contenuti che cambiano a ogni richiesta. Il caching premia ciò che è stabile; i dati volatili vanno recuperati al momento.\n\n## Mettere insieme i pezzi\n\nUna buona risposta d'esame per \"costruisci un assistente che risponde su un manuale tecnico di 40 pagine\" contiene di solito: il manuale passato come blocco documento con citations attive, l'istruzione di rispondere solo dal manuale, il permesso di dire che l'informazione non c'è, e il caching del documento perché è stabile e viene riusato in ogni richiesta.\n\n> 🔧 Prova pratica: passa a Claude un PDF di un tuo contratto con citations attive e fai una domanda la cui risposta *non* c'è. Prova prima senza la frase \"se non c'è, dillo\" e poi con. Confronta.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| grounding | Ancorare le risposte ai soli documenti forniti |\n| citations | Funzione API che restituisce il testo esatto citato per ogni affermazione |\n| document block | Blocco di contenuto di tipo `document` nel messaggio |\n| RAG | Retrieval-augmented generation: recuperare passaggi pertinenti prima di rispondere |\n| agentic search | Il modello cerca da solo usando tool di ricerca |\n| hallucination | Contenuto plausibile ma non supportato dalle fonti |\n",
+      "punti_chiave": [
+        "Richiesta grounded: documenti, rispondi solo da essi, cita il passaggio, permesso di dire 'non trovato'.",
+        "Senza il permesso di dire 'non trovato' il modello riempie il vuoto con contenuto plausibile.",
+        "Citations si attiva con citations: {enabled: true} su ciascun document block e restituisce il testo esatto citato.",
+        "Citations e structured outputs non si combinano nella stessa richiesta (errore 400).",
+        "Corpus piccolo e stabile: intero e in cache. Corpus grande: retrieval. Dati volatili: retrieval al momento della richiesta."
+      ],
+      "quiz": [
+        {
+          "id": "m07-l4-q1",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "Un assistente risponde a domande su un manuale tecnico. Il prompt dice 'Rispondi usando solo il manuale e cita le sezioni'. Per domande non coperte dal manuale l'assistente dà risposte sicure ma inventate. Cosa manca?",
+          "opzioni": [
+            "Un modello più grande, che conosce meglio l'argomento del manuale",
+            "Una temperature più bassa, così il modello non improvvisa",
+            "Un secondo manuale di riserva per coprire le domande mancanti",
+            "L'istruzione esplicita di dire che l'informazione non è nel manuale quando manca"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Senza il permesso di dire 'non trovato', il modello riempie il vuoto. Un modello più grande non risolve la mancanza dell'uscita di sicurezza. La temperature non è una garanzia contro le allucinazioni. Aggiungere documenti non cambia il comportamento quando la risposta comunque non c'è."
+        },
+        {
+          "id": "m07-l4-q2",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "Un team vuole che ogni risposta su un contratto sia un oggetto JSON conforme a uno schema e, nella stessa richiesta, che riporti le citazioni API con il testo esatto. Attiva citations e output_config.format insieme e riceve un 400. Perché?",
+          "opzioni": [
+            "Citations richiede un modello di fascia più alta di quello usato",
+            "Citations e structured outputs sono incompatibili nella stessa richiesta",
+            "Lo schema JSON deve includere un campo 'citations' obbligatorio",
+            "Il documento va caricato con la Files API prima di attivare le citazioni"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Le citazioni richiedono blocchi di citazione intercalati al testo, in conflitto con uno schema rigido: l'API restituisce 400 se le attivi insieme. Le altre opzioni inventano requisiti che non esistono."
+        },
+        {
+          "id": "m07-l4-q3",
+          "dominio": "d6",
+          "tipo": "singola",
+          "domanda": "L'agente finanza deve rispondere a 'quanto vale oggi la mia posizione in ETF?'. Come porti questa informazione nel contesto?",
+          "opzioni": [
+            "La recuperi con un tool al momento della richiesta, perché il dato cambia di continuo",
+            "Metti un export settimanale del portafoglio nel system prompt e lo metti in cache",
+            "Passi a ogni richiesta l'intero storico delle transazioni dall'apertura del conto",
+            "Indicizzi gli estratti conto dell'ultimo anno in un database vettoriale"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Un dato che cambia ogni giorno va recuperato al momento della richiesta. Un export settimanale in cache è vecchio e combina due errori (dato obsoleto e cache-the-volatile). Lo storico completo gonfia il contesto senza dare il valore attuale. Un indice vettoriale sugli estratti passati non contiene il prezzo di oggi."
+        }
+      ]
+    }
+  ],
+  "flashcard": [
+    {
+      "fronte": "Bloat vs drift",
+      "retro": "Bloat: il contesto si riempie di materiale vecchio e inutile. Drift: il modello perde di vista le istruzioni originali, spesso a causa del bloat."
+    },
+    {
+      "fronte": "Pruning vs compaction",
+      "retro": "Il pruning (context editing) rimuove contenuti vecchi come i tool result. La compaction sostituisce la storia vecchia con un riassunto che conserva istruzioni e decisioni."
+    },
+    {
+      "fronte": "Dove mettere le istruzioni critiche in un contesto lungo?",
+      "retro": "All'inizio (system prompt) o alla fine, vicino alla domanda. Non a metà: l'attenzione privilegia i bordi."
+    },
+    {
+      "fronte": "Le cinque leve di revisione di un prompt",
+      "retro": "Chiarezza dell'istruzione, posizione (system o user), esempi, vincoli di output, sanitizzazione dell'input. Poi rilanci tutta la suite."
+    },
+    {
+      "fronte": "Quanti esempi few-shot, e quale non deve mancare?",
+      "retro": "Di solito 2-4, dopo aver provato zero-shot. Includi almeno un rifiuto corretto, cioè un caso in cui la risposta giusta è non fare nulla."
+    },
+    {
+      "fronte": "output_config.format",
+      "retro": "Il parametro della Messages API che contiene lo JSON Schema per structured outputs (type: json_schema). In Python l'helper è client.messages.parse()."
+    },
+    {
+      "fronte": "I quattro passi del parsing difensivo",
+      "retro": "Controllare stop_reason, estrarre il testo e usare un vero parser JSON, validare contro lo schema, gestire il fallback (rifiuto, troncamento, retry con validazione)."
+    },
+    {
+      "fronte": "Prefill sui modelli attuali",
+      "retro": "Una richiesta che termina con un turno assistant precompilato riceve un 400. Per il formato usa structured outputs, per evitare i preamboli un'istruzione diretta."
+    },
+    {
+      "fronte": "Ingredienti di una richiesta grounded",
+      "retro": "Documenti nella richiesta, rispondi solo da essi, cita il passaggio per ogni affermazione, permesso esplicito di dire 'non trovato'."
+    },
+    {
+      "fronte": "Citations + structured outputs?",
+      "retro": "Non si combinano nella stessa richiesta: l'API restituisce 400. Citations si attiva con citations: {enabled: true} su ogni document block."
+    }
+  ],
+  "quiz_modulo": [
+    {
+      "id": "m07-qm-q1",
+      "dominio": "d6",
+      "tipo": "singola",
+      "domanda": "Un agente di ricerca interna lavora per ore. Il team nota che verso la fine ignora le regole di formattazione del system prompt, ma le decisioni prese a metà sessione servono ancora. Quale leva è più adatta?",
+      "opzioni": [
+        "Compaction: riassumere la storia vecchia conservando istruzioni e decisioni",
+        "Pruning: cancellare tutti i messaggi tranne l'ultimo turno dell'utente",
+        "Spostare il system prompt a metà della conversazione per rinfrescarlo",
+        "Passare a un modello con context window doppio senza altre modifiche"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "Il drift con una storia che serve ancora richiede la compaction: un riassunto che mantiene le decisioni e riporta in primo piano le istruzioni. Cancellare tutto perde le decisioni. Mettere istruzioni a metà va contro l'attenzione ai bordi. Un context window più grande rimanda il problema."
+    },
+    {
+      "id": "m07-qm-q2",
+      "dominio": "d6",
+      "tipo": "multipla",
+      "domanda": "Quali due situazioni giustificano di aprire una sessione nuova portando con sé un riassunto? Scegli 2 risposte.",
+      "opzioni": [
+        "L'utente passa da un refactoring del backend alla scrittura di documentazione per un altro progetto",
+        "La risposta corrente è stata troncata con stop_reason 'max_tokens'",
+        "Dopo un lungo debug fallito la storia è quasi tutta tentativi abbandonati",
+        "Un singolo tool ha restituito un errore con is_error: true",
+        "L'agente deve leggere un PDF lungo di cui serve solo un dato"
+      ],
+      "corrette": [
+        0,
+        2
+      ],
+      "spiegazione": "Compito cambiato o storia fatta per lo più di rumore: sono i due segnali per ripartire da zero con un riassunto delle decisioni. Il troncamento si gestisce con max_tokens o dividendo l'output. Un errore di tool si restituisce al modello come tool_result. La lettura pesante isolabile è un caso da subagent."
+    },
+    {
+      "id": "m07-qm-q3",
+      "dominio": "d6",
+      "tipo": "singola",
+      "domanda": "Nel prompt di un classificatore il system prompt contiene sia le regole permanenti sia, concatenato, il testo del ticket da classificare. Il prompt caching non dà mai cache hit. Quale revisione affronta la causa?",
+      "opzioni": [
+        "Aggiungere un breakpoint di cache alla fine del system prompt attuale",
+        "Tenere le regole nel system prompt e spostare il ticket nel user turn",
+        "Ridurre la lunghezza delle regole per abbassare il costo di input",
+        "Mettere in cache anche i ticket, perché hanno tutti un formato simile"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Le regole stabili nel system prompt formano un prefisso identico e cacheabile; il materiale che cambia va nel user turn. Un breakpoint dopo il contenuto variabile non produce mai hit. Accorciare le regole non risolve. Mettere in cache contenuti che cambiano è la trappola cache-the-volatile."
+    },
+    {
+      "id": "m07-qm-q4",
+      "dominio": "d6",
+      "tipo": "singola",
+      "domanda": "Devi garantire che un'estrazione produca sempre un oggetto con i campi 'fornitore', 'importo' e 'data', che il codice a valle legge direttamente. Cosa scegli?",
+      "opzioni": [
+        "Un'istruzione nel prompt: 'Rispondi solo con JSON con i campi fornitore, importo e data'",
+        "Un prefill del turno assistant con l'inizio dell'oggetto JSON",
+        "Una regex che estrae i tre valori dal testo libero della risposta",
+        "Structured outputs con uno schema, più controllo di stop_reason e validazione"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "La garanzia arriva dal vincolo sullo schema in decodifica più il parsing difensivo per refusal e troncamento. L'istruzione è probabilistica (prompt-guarantee). Il prefill è rifiutato sui modelli attuali. La regex su testo grezzo è l'anti-pattern d'esame."
+    },
+    {
+      "id": "m07-qm-q5",
+      "dominio": "d6",
+      "tipo": "singola",
+      "domanda": "Un agente chiama un tool 'crea_evento' e talvolta passa la data come 'martedì prossimo' invece del formato richiesto dallo schema. Quale modifica garantisce argomenti conformi allo input_schema?",
+      "opzioni": [
+        "Impostare strict: true sulla definizione del tool",
+        "Forzare il tool con tool_choice di tipo 'tool' sul modello più recente",
+        "Aggiungere un secondo tool 'crea_evento_iso' con lo stesso scopo",
+        "Spostare la descrizione del formato data nel system prompt"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "strict: true vincola gli argomenti allo schema. Forzare il tool non corregge gli argomenti, e i modelli più recenti rifiutano il forcing con un 400. Un secondo tool simile aumenta l'ambiguità (more-tools). Migliorare le descrizioni aiuta, ma non garantisce la conformità."
+    },
+    {
+      "id": "m07-qm-q6",
+      "dominio": "d6",
+      "tipo": "singola",
+      "domanda": "Un'assistente HR risponde su un regolamento di 25 pagine che cambia una volta l'anno e viene consultato centinaia di volte al giorno. Qual è l'approccio più adatto?",
+      "opzioni": [
+        "Indicizzare il regolamento in un database vettoriale e recuperare tre passaggi per domanda",
+        "Recuperare il regolamento da un servizio esterno a ogni richiesta, senza cache",
+        "Passare il regolamento intero come documento e usare il prompt caching",
+        "Chiedere al modello di rispondere a memoria, perché il regolamento è standard"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "Corpus piccolo e stabile, riusato spesso: intero e in cache. Il RAG aggiunge complessità e rischia di perdere contesto su un documento che entra comodamente. Ricaricarlo senza cache spreca token. Rispondere a memoria non è grounding."
+    },
+    {
+      "id": "m07-qm-q7",
+      "dominio": "d6",
+      "tipo": "multipla",
+      "domanda": "Stai progettando un assistente che risponde su contratti con citazioni verificabili. Quali due elementi devono far parte della richiesta? Scegli 2 risposte.",
+      "opzioni": [
+        "citations: {enabled: true} sui blocchi documento dei contratti",
+        "output_config.format con uno schema che includa le citazioni",
+        "Un prefill del turno assistant con 'Secondo il contratto,'",
+        "Il permesso esplicito di dire che l'informazione non è nel contratto",
+        "Una temperature a 0 come garanzia contro le allucinazioni"
+      ],
+      "corrette": [
+        0,
+        3
+      ],
+      "spiegazione": "Citations attive sui documenti e permesso di dire 'non trovato' sono ingredienti del grounding. Citations e structured outputs non si combinano. Il prefill è rifiutato sui modelli attuali. Temperature 0 non garantisce né la determinazione né l'assenza di allucinazioni."
+    },
+    {
+      "id": "m07-qm-q8",
+      "dominio": "d6",
+      "tipo": "singola",
+      "domanda": "Le email che l'agente calendario analizza contengono a volte HTML e catene di messaggi citati, e il modello prende per buone date presenti nelle risposte precedenti. Quale leva di revisione colpisce la causa?",
+      "opzioni": [
+        "Aggiungere 'fai attenzione alle email lunghe' al system prompt",
+        "Pulire l'input e delimitare il messaggio corrente, separandolo dal testo citato",
+        "Aggiungere dieci esempi di email lunghe con la risposta corretta",
+        "Aumentare max_tokens per dare al modello più spazio di ragionamento"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "La causa è l'input sporco: sanitizzarlo e delimitare il messaggio corrente risolve il problema alla fonte. 'Fai attenzione' non è verificabile. Dieci esempi sono costosi e non risolvono il rumore nell'input. max_tokens limita l'output e non ha a che fare con la lettura dell'input."
+    },
+    {
+      "id": "m07-qm-q9",
+      "dominio": "d6",
+      "tipo": "singola",
+      "domanda": "Un agente che analizza log di produzione deve leggere 40 file da 5 MB per trovare la prima occorrenza di un errore, ma il contesto principale serve per dialogare con l'ingegnere di turno. Come procedi?",
+      "opzioni": [
+        "Inserisci tutti i log nel contesto principale e chiedi di riassumerli alla fine",
+        "Metti i log nel system prompt e li tieni in cache per i turni successivi",
+        "Deleghi la scansione a un subagent che restituisce solo il timestamp e la riga dell'errore",
+        "Fai compaction del contesto principale prima di caricare i log"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "Una lettura pesante di cui serve solo il risultato va isolata in un subagent. Caricare i log nel principale causa bloat e drift. Mettere in cache log che cambiano è la trappola cache-the-volatile. La compaction non riduce la dimensione dei log da leggere."
+    }
+  ]
+}

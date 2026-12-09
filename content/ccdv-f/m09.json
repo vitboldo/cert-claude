@@ -1,0 +1,463 @@
+{
+  "id": "m09",
+  "numero": 9,
+  "titolo": "Tool e MCP",
+  "domini": [
+    "d8"
+  ],
+  "intro": "In questo modulo impari a progettare tool che Claude usa bene, a scrivere correttamente il ciclo tool_use/tool_result, a configurare server MCP e a scegliere tra built-in tool, custom tool, Skill e MCP. Il dominio 8 vale il 10% dell'esame (circa 6 domande), e i concetti sui tool ricorrono anche negli scenari su agenti e sicurezza.",
+  "lezioni": [
+    {
+      "id": "m09-l1",
+      "titolo": "Progettare un tool",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#81-designing-a-tool",
+      "corpo": "## Un tool è un contratto\n\nQuando dai un tool a Claude, il modello non vede il tuo codice: vede **nome**, **descrizione** e **input_schema**. Da questi tre elementi deduce quando chiamarlo e con quali argomenti. Poi vede ciò che il tool restituisce. Un tool progettato male produce errori che sembrano \"colpa del modello\" e invece sono colpa del contratto.\n\nL'esame scompone un buon tool in cinque parti. Vediamole con un tool del tuo agente mail→calendario.\n\n## 1. Lo schema\n\n`input_schema` è uno JSON Schema: parametri tipizzati, campi `required`, ed **`enum`** quando i valori ammessi sono fissi.\n\n```json\n{\n  \"name\": \"calendar_create_event\",\n  \"description\": \"...\",\n  \"input_schema\": {\n    \"type\": \"object\",\n    \"properties\": {\n      \"titolo\": {\"type\": \"string\", \"description\": \"Titolo breve, es. 'Call con Rossi'\"},\n      \"inizio\": {\"type\": \"string\", \"format\": \"date-time\", \"description\": \"Inizio in ISO 8601, es. 2026-12-14T10:00:00+01:00\"},\n      \"durata_minuti\": {\"type\": \"integer\", \"description\": \"Durata in minuti, es. 30\"},\n      \"calendario\": {\"type\": \"string\", \"enum\": [\"lavoro\", \"personale\"]}\n    },\n    \"required\": [\"titolo\", \"inizio\", \"durata_minuti\", \"calendario\"],\n    \"additionalProperties\": false\n  },\n  \"strict\": true\n}\n```\n\nCon **`strict: true`** gli argomenti della chiamata rispettano lo schema in modo garantito (strict tool use, la stessa tecnologia di structured outputs). Serve quando un argomento sbagliato rompe il codice a valle.\n\n## 2. La descrizione\n\nÈ **il fattore più importante** per la qualità dell'uso dei tool. Una buona descrizione dice:\n\n- **cosa fa** il tool;\n- **quando** usarlo e **quando non** usarlo;\n- **cosa significa** ogni parametro, con un **esempio** di valore valido;\n- i limiti: cosa *non* restituisce.\n\n\"Crea un evento\" è una descrizione povera. Meglio: \"Crea un evento nel calendario Google dell'utente. Usalo solo dopo aver identificato in un'email una data e un'ora confermate; non usarlo per proposte ancora aperte, per quelle usa calendar_find_slot. inizio deve includere il fuso orario. Restituisce l'id dell'evento creato\".\n\n> ⚠️ Quando il modello sceglie il tool sbagliato o passa un valore sbagliato, la **prima correzione è la descrizione** (ed eventualmente lo schema). Aggiungere altri tool è la trappola **more-tools**.\n\n## 3. La forma della risposta (response shaping)\n\nCiò che il tool restituisce entra nel contesto. Restituisci il **minimo rilevante**:\n\n- i cinque campi che servono al modello, non il record da 200 campi che arriva dall'API;\n- identificatori stabili e leggibili (id, slug) invece di riferimenti interni opachi;\n- risultati grandi **paginati o troncati**, dicendo cosa è stato omesso: \"mostrate 20 transazioni su 312; usa `pagina=2` per le successive\".\n\nIl tuo agente finanza ne è l'esempio: un tool che restituisce ogni transazione con 40 campi riempie il contesto in tre chiamate (bloat). Data, importo, esercente e categoria bastano.\n\n## 4. Gli errori\n\nQuando un tool fallisce, **restituisci l'errore al modello** come risultato, non lasciarlo cadere. Il `tool_result` ha il flag `is_error: true` e un messaggio **azionabile**: cosa era sbagliato e quale formato si aspettava.\n\n```json\n{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_...\", \"is_error\": true,\n \"content\": \"Data non valida: '14/12'. Usa ISO 8601 con anno e fuso, es. 2026-12-14T10:00:00+01:00\"}\n```\n\nCon un messaggio così il modello si corregge alla chiamata successiva. Un generico \"Errore 500\" lo porta ad arrendersi o a riprovare alla cieca.\n\n## 5. L'approvazione\n\nI tool con **effetti collaterali** (pagamenti, invio di email, cancellazioni, ordini) devono passare da una **conferma** prima di essere eseguiti. Nel tuo agente finanza, \"prepara l'ordine\" e \"invia l'ordine\" sono due momenti diversi, e il secondo richiede il sì dell'utente.\n\n## Il set di tool, non solo il singolo\n\n- **Pochi tool ben delimitati, senza sovrapposizioni**, funzionano meglio di molti tool simili. Se hai `cerca_email`, `trova_email` e `search_messages`, il modello esita. Consolida, e usa nomi con un prefisso di servizio (`gmail_search`, `calendar_create_event`).\n- Per **set di tool molto grandi** c'è il **tool search**: marchi i tool con `defer_loading: true` e le loro definizioni restano fuori dal contesto finché il modello non le cerca. Così risparmi token e riduci la confusione.\n\n> 💡 Ordine delle correzioni da ricordare: descrizione → schema (enum, required, strict) → consolidare i tool sovrapposti. Solo dopo valuti altro.\n\n> 🔧 Prova pratica: riscrivi la descrizione del tool più usato del tuo agente mail→calendario seguendo lo schema cosa/quando/quando-no/parametri/esempio. Poi conta, nei log, quante chiamate con argomenti errati aveva prima e quante ne ha dopo.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| input_schema | JSON Schema degli argomenti del tool |\n| strict tool use | `strict: true`: argomenti conformi allo schema in modo garantito |\n| response shaping | Restituire dal tool solo i dati rilevanti, paginati o troncati |\n| is_error | Flag del tool_result che segnala un errore al modello |\n| side effect | Effetto nel mondo reale (pagamento, invio, cancellazione) |\n| tool search / defer_loading | Caricare le definizioni dei tool solo quando servono |\n",
+      "punti_chiave": [
+        "Le cinque parti di un tool: schema, descrizione, forma della risposta, errori, approvazione.",
+        "La descrizione è il fattore più importante: cosa fa, quando usarlo e quando no, parametri con esempi.",
+        "Se il modello sbaglia tool o argomenti, prima si corregge la descrizione, non si aggiungono tool.",
+        "Restituisci il minimo rilevante, pagina o tronca, e di' cosa hai omesso.",
+        "Gli errori tornano al modello come tool_result con is_error: true e un messaggio azionabile.",
+        "Pochi tool senza sovrapposizioni; per set enormi, tool search con defer_loading."
+      ],
+      "quiz": [
+        {
+          "id": "m09-l1-q1",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Un agente di supporto chiama 'get_order_status' passando il nome del cliente invece dell'id ordine. La descrizione del tool è 'Restituisce lo stato di un ordine'. Qual è la prima correzione?",
+          "opzioni": [
+            "Aggiungere un tool 'get_order_by_customer_name' per coprire anche quel caso",
+            "Riscrivere la descrizione spiegando che order_id è il codice dell'email di conferma, con un esempio, e di chiederlo se manca",
+            "Forzare la chiamata con tool_choice di tipo 'tool' su get_order_status",
+            "Passare a un modello di fascia più alta che interpreta meglio i parametri"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Il modello passa un valore sbagliato perché la descrizione non spiega il parametro: la prima correzione è la descrizione, con un esempio di valore valido. Un tool in più è la trappola more-tools. Forzare il tool decide se chiamarlo, non come. Cambiare tier non corregge il contratto."
+        },
+        {
+          "id": "m09-l1-q2",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Il tool 'list_transactions' dell'agente finanza restituisce l'intero record di ogni transazione (45 campi) per tutto il mese. Dopo poche chiamate il contesto è saturo. Cosa cambi?",
+          "opzioni": [
+            "Restituire solo data, importo, esercente e categoria, paginando e indicando quante transazioni restano",
+            "Comprimere il JSON eliminando spazi e a capo, senza cambiare i campi",
+            "Passare a un modello con context window più ampio",
+            "Dividere il tool in 45 tool, uno per ciascun campo"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il response shaping restituisce il minimo utile e dichiara cosa è stato omesso. Comprimere gli spazi risparmia poco. Un context window più grande rimanda il problema. 45 tool creano ambiguità e moltiplicano le chiamate."
+        },
+        {
+          "id": "m09-l1-q3",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Il tool 'crea_evento' riceve una data in formato non valido. Come deve rispondere il tuo codice?",
+          "opzioni": [
+            "Lanciare un'eccezione che interrompe il ciclo dell'agente",
+            "Ignorare la chiamata e passare al blocco successivo senza risultato",
+            "Restituire un tool_result con is_error: true che spiega il formato atteso con un esempio",
+            "Restituire un tool_result vuoto, così il modello capisce da solo che c'è un problema"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Un errore strutturato e azionabile permette al modello di correggersi alla chiamata successiva. Interrompere il ciclo perde il lavoro fatto. Ignorare la chiamata lascia una tool_use senza risultato. Un risultato vuoto non spiega nulla."
+        }
+      ]
+    },
+    {
+      "id": "m09-l2",
+      "titolo": "Il ciclo dei tool e tool_choice",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#81-designing-a-tool",
+      "corpo": "## Chi esegue il tool?\n\nPrima distinzione d'esame:\n\n- **Client tool** (o tool personalizzati): li definisci tu e li esegui **tu**, nella tua applicazione. Claude restituisce una richiesta di chiamata, il tuo codice la esegue e rimanda il risultato.\n- **Server tool**: tool di Anthropic come web search, web fetch e code execution, che girano **sull'infrastruttura di Anthropic**. Non scrivi nessun ciclo: il risultato compare direttamente nella risposta.\n\nQuesta lezione riguarda il ciclo dei client tool, perché è lì che l'esame cerca gli errori.\n\n## Il ciclo client-side\n\n1. Invii la richiesta con `tools`.\n2. Se Claude vuole usare un tool, la risposta ha `stop_reason: \"tool_use\"` e contiene uno o più blocchi `tool_use`, ognuno con un `id`, un `name` e un `input`.\n3. Aggiungi ai messaggi **l'intero turno dell'assistente**, così com'è.\n4. Esegui ogni chiamata nel tuo codice.\n5. Rimandi **tutti** i risultati in **un solo** messaggio `user`, come blocchi `tool_result`, ciascuno con il `tool_use_id` della chiamata a cui risponde.\n6. Ripeti finché `stop_reason` non è più `tool_use`.\n\n```python\nresp = client.messages.create(model=\"claude-sonnet-5-5\", max_tokens=2048,\n                              tools=tools, messages=messages)\n\nwhile resp.stop_reason == \"tool_use\":\n    messages.append({\"role\": \"assistant\", \"content\": resp.content})\n    risultati = []\n    for blocco in resp.content:\n        if blocco.type != \"tool_use\":\n            continue\n        try:\n            dati = esegui_tool(blocco.name, blocco.input)\n            risultati.append({\"type\": \"tool_result\", \"tool_use_id\": blocco.id,\n                              \"content\": json.dumps(dati)})\n        except ErroreTool as e:\n            risultati.append({\"type\": \"tool_result\", \"tool_use_id\": blocco.id,\n                              \"content\": str(e), \"is_error\": True})\n    messages.append({\"role\": \"user\", \"content\": risultati})\n    resp = client.messages.create(model=\"claude-sonnet-5-5\", max_tokens=2048,\n                                  tools=tools, messages=messages)\n```\n\n## I dettagli che l'esame verifica\n\n- **`tool_use_id`**: collega ogni risultato alla sua chiamata. Senza il collegamento giusto la richiesta è malformata.\n- **Turno completo dell'assistente**: va aggiunto per intero, compresi eventuali blocchi di testo e di thinking, non solo il blocco `tool_use`. La conversazione deve restare coerente, perché l'API è stateless e ricostruisce tutto da ciò che le mandi.\n- **Chiamate parallele → un messaggio**: se Claude chiede tre tool insieme (per esempio la disponibilità di tre calendari), i tre `tool_result` vanno nello **stesso** messaggio `user`. Spezzarli in tre messaggi è un errore classico.\n- **Gli errori sono risultati**: se un tool fallisce, restituisci un `tool_result` con `is_error: true`. Se lo salti, il modello non sa cosa sia successo; se fai fallire tutto il ciclo, perdi il lavoro fatto.\n\n> ⚠️ Anti-pattern d'esame: \"scartare le chiamate fallite e continuare\". Il modello deve vedere l'errore per potersi correggere.\n\n> 💡 Negli SDK esiste anche un **tool runner** che gestisce questo ciclo per te. All'esame però ti chiedono di capire il ciclo, perché gli scenari mostrano codice scritto a mano con un bug da trovare.\n\n## tool_choice\n\nIl parametro `tool_choice` controlla *se* e *quale* tool usare:\n\n| Valore | Significato |\n|---|---|\n| `auto` | Il modello decide se usare un tool (default quando passi `tools`) |\n| `none` | Il modello non può usare tool |\n| `any` | Il modello deve usare uno dei tool |\n| `tool` (con `name`) | Il modello deve usare quel tool preciso |\n\nIl dettaglio aggiornato: sui **modelli più recenti** (per esempio Claude Opus 5.5 e Claude Sonnet 5.5) le opzioni che **forzano** una chiamata, `any` e `tool`, vengono **rifiutate con un errore 400**. Anche con l'extended thinking manuale non sono supportate. Cosa usare al loro posto:\n\n- `auto` più un'**istruzione chiara** nel prompt (\"usa il tool get_weather per rispondere\");\n- **strict tool use**, se il problema erano argomenti non conformi;\n- **structured outputs**, se il tool forzato serviva solo per ottenere JSON in uscita (un vecchio trucco ormai superato).\n\n> ⚠️ Trappola: \"forzare il tool con tool_choice per correggere un argomento sbagliato\". Forzare decide *se* chiamare, non *come*. Gli argomenti si correggono con descrizione, schema e `strict`.\n\n> 🔧 Prova pratica: nel tuo agente calendario chiedi \"quando siamo liberi io, Anna e Luca giovedì?\" e stampa `resp.content`. Se vedi più blocchi `tool_use` insieme, verifica che il tuo codice rimandi i risultati in un solo messaggio.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| client tool | Tool eseguito dalla tua applicazione |\n| server tool | Tool eseguito da Anthropic (web search, web fetch, code execution) |\n| tool_use | Blocco con cui il modello richiede una chiamata; anche lo stop_reason relativo |\n| tool_result | Blocco con cui rimandi il risultato, legato da tool_use_id |\n| parallel tool use | Più chiamate in un turno; i risultati tornano in un solo messaggio |\n| tool_choice | Parametro che controlla se e quale tool usare |\n",
+      "punti_chiave": [
+        "I client tool li esegue la tua app; i server tool (web search, web fetch, code execution) girano su Anthropic.",
+        "Nel ciclo aggiungi l'intero turno dell'assistente, poi tutti i tool_result in un solo messaggio user.",
+        "Ogni tool_result porta il tool_use_id della chiamata a cui risponde.",
+        "Gli errori dei tool tornano come risultati con is_error: true, mai scartati.",
+        "tool_choice: auto, none, any, tool. Sui modelli più recenti any e tool (forzare) danno 400.",
+        "Al posto del forcing: auto con istruzione chiara, strict tool use o structured outputs."
+      ],
+      "quiz": [
+        {
+          "id": "m09-l2-q1",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Claude risponde con tre blocchi tool_use in parallelo per controllare tre calendari. Il codice esegue i tool e invia tre messaggi user separati, uno per ciascun tool_result. Le richieste successive falliscono. Cosa va corretto?",
+          "opzioni": [
+            "Eseguire i tool in sequenza e chiamare l'API dopo ognuno",
+            "Impostare tool_choice a 'none' dopo la prima chiamata parallela",
+            "Mettere i tre tool_result in un solo messaggio user, ciascuno con il suo tool_use_id",
+            "Rimuovere il turno dell'assistente dai messaggi prima di inviare i risultati"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "I risultati di chiamate parallele vanno restituiti tutti nello stesso messaggio user, legati dal tool_use_id. Chiamare l'API dopo ogni tool rompe la struttura. tool_choice none non risolve il formato. Il turno dell'assistente va aggiunto per intero, non rimosso."
+        },
+        {
+          "id": "m09-l2-q2",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Un team migra a Claude Sonnet 5.5 una pipeline che usava tool_choice {type: 'tool', name: 'extract_invoice'} solo per ottenere JSON. Ora riceve un 400. Qual è la migrazione corretta?",
+          "opzioni": [
+            "Passare a tool_choice {type: 'any'}, meno restrittivo del tipo 'tool'",
+            "Ritentare con backoff, perché il 400 indica un sovraccarico temporaneo",
+            "Rimuovere il tool e aggiungere al prompt 'rispondi in JSON'",
+            "Rimuovere il tool forzato e usare structured outputs con lo schema della fattura"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Sui modelli più recenti il forcing (any e tool) è rifiutato; se il tool forzato serviva solo a ottenere JSON, structured outputs lo sostituisce con una garanzia sullo schema. 'any' forza comunque una chiamata. Ritentare un 400 è retry-everything. L'istruzione 'rispondi in JSON' è probabilistica."
+        },
+        {
+          "id": "m09-l2-q3",
+          "dominio": "d8",
+          "tipo": "multipla",
+          "domanda": "Stai rivedendo il ciclo client-side di un agente. Quali due comportamenti sono corretti? Scegli 2 risposte.",
+          "opzioni": [
+            "Aggiungere ai messaggi l'intero contenuto della risposta dell'assistente prima dei tool_result",
+            "Salvare solo i blocchi tool_use dell'assistente, scartando testo e thinking",
+            "Ripetere il ciclo finché stop_reason è 'tool_use'",
+            "Omettere i tool_result delle chiamate fallite per non confondere il modello",
+            "Scrivere un ciclo client-side anche per web search, che è un server tool"
+          ],
+          "corrette": [
+            0,
+            2
+          ],
+          "spiegazione": "Il turno dell'assistente va aggiunto completo, e il ciclo continua finché il modello chiede tool. Scartare testo e thinking altera la conversazione. Le chiamate fallite vanno restituite con is_error. Web search è un server tool: gira su Anthropic, senza ciclo tuo."
+        }
+      ]
+    },
+    {
+      "id": "m09-l3",
+      "titolo": "Server MCP",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#82-mcp-servers",
+      "corpo": "## Cos'è un server MCP\n\nIl **Model Context Protocol** (MCP) è un protocollo aperto per collegare applicazioni AI a fonti di dati e strumenti. Un **server MCP** espone delle capacità; un **client MCP** (Claude Code, Claude Desktop, la tua app con un SDK MCP) si collega e le rende disponibili al modello. Il vantaggio: scrivi l'integrazione una volta, e qualsiasi client MCP la può usare.\n\n## Le tre primitive\n\nUn server MCP espone tre tipi di capacità, e la differenza sta in **chi le controlla**:\n\n| Primitiva | Cos'è | Chi la attiva |\n|---|---|---|\n| **Tools** | Azioni che il modello può invocare (cerca, crea, aggiorna) | Il **modello** |\n| **Resources** | Dati che l'applicazione legge e porta nel contesto (file, record, schemi) | L'**applicazione** |\n| **Prompts** | Modelli di prompt riutilizzabili che l'utente sceglie, spesso come comandi | L'**utente** |\n\nEsempio con un server MCP per il tuo calendario:\n\n- tool `create_event` e `find_free_slots`: Claude li chiama quando servono;\n- resource con l'elenco dei calendari dell'utente: l'app la carica nel contesto;\n- prompt \"prepara la settimana\": l'utente lo sceglie da un menu e parte un flusso predefinito.\n\n> ⚠️ Domanda tipica: \"i dati di riferimento vanno caricati nel contesto senza che il modello debba decidere di chiederli\" → **resource**. \"Un'azione che il modello deve poter eseguire\" → **tool**. \"Un flusso che l'utente sceglie\" → **prompt**.\n\n## I transport\n\nIl **transport** è il modo in cui client e server comunicano.\n\n- **stdio**: il client **lancia il server come processo locale** e comunica tramite standard input e output. Semplice e senza rete: adatto a strumenti sulla tua macchina, come un server che legge i file del progetto o un database locale.\n- **HTTP** (nella specifica attuale *Streamable HTTP*): il server è un **servizio remoto** raggiungibile via rete e **condiviso da molti client**. Adatto a un'integrazione di team o aziendale, per esempio il server MCP del CRM usato da tutti.\n\nCon un server remoto cambia il modello di sicurezza: chiunque raggiunga l'URL potrebbe usarlo. Serve quindi **autenticazione vera**, come OAuth o token con scope limitati, non la \"fiducia per default\" che va bene per un processo locale lanciato da te.\n\n| Domanda | stdio | HTTP |\n|---|---|---|\n| Dove gira? | Processo locale, lanciato dal client | Servizio remoto |\n| Chi lo usa? | Un utente, una macchina | Molti client e utenti |\n| Autenticazione | Implicita (è un tuo processo) | Necessaria: OAuth, token con scope |\n\n> 💡 Se lo scenario dice \"tutto il team\", \"più applicazioni\" o \"un servizio centrale\", pensa HTTP con autenticazione. Se dice \"sul mio portatile\" o \"accesso ai file locali\", pensa stdio.\n\n## Configurare i server per un team\n\nIn Claude Code i server MCP di progetto si configurano in un file di configurazione **committato nel repository** (`.mcp.json` alla radice del progetto). Così tutto il team ottiene gli stessi server senza configurarli a mano. I **segreti** (token, chiavi) non vanno scritti nel file: si leggono da **variabili d'ambiente**, che il file richiama.\n\n```json\n{\n  \"mcpServers\": {\n    \"crm\": {\n      \"type\": \"http\",\n      \"url\": \"https://mcp.example.internal/crm\",\n      \"headers\": { \"Authorization\": \"Bearer ${CRM_MCP_TOKEN}\" }\n    }\n  }\n}\n```\n\nDue trappole collegate:\n\n- configurare il server del team solo nella configurazione personale di ciascuno (trappola **personal-config**): ognuno ha una versione diversa e i nuovi arrivati non hanno niente;\n- scrivere il token in chiaro nel file committato: è una credenziale esposta, come visto nel modulo Sicurezza.\n\n## Un server MCP resta un server\n\nOgni server MCP è un componente da far girare, aggiornare, mettere in sicurezza e monitorare. I suoi tool seguono le stesse regole di design della lezione 1: descrizioni chiare, risposte minime, errori azionabili. E il contenuto che restituisce è un **canale non fidato** per la prompt injection, esattamente come un tool qualsiasi. Per questo nella prossima lezione vediamo quando *non* conviene usare MCP.\n\n> 🔧 Prova pratica: in un progetto di prova aggiungi un server MCP locale con `claude mcp add` e poi uno con scope di progetto. Apri il `.mcp.json` generato e verifica che nessun segreto sia scritto in chiaro.\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| MCP | Model Context Protocol, protocollo aperto per collegare tool e dati ai client AI |\n| MCP server / client | Chi espone le capacità / chi le collega al modello |\n| tools / resources / prompts | Le tre primitive: azioni del modello, dati per l'app, modelli scelti dall'utente |\n| transport | Canale di comunicazione tra client e server |\n| stdio | Transport locale tramite standard input/output |\n| Streamable HTTP | Transport remoto via HTTP, per server condivisi |\n| OAuth | Standard di autorizzazione usato per i server remoti |\n",
+      "punti_chiave": [
+        "Un server MCP espone tools (li attiva il modello), resources (le legge l'applicazione) e prompts (li sceglie l'utente).",
+        "stdio: processo locale lanciato dal client. HTTP: server remoto condiviso da molti client.",
+        "Un server HTTP remoto richiede autenticazione vera (OAuth, token con scope), non fiducia per default.",
+        "I server del team vanno nella configurazione di progetto committata, con i segreti da variabili d'ambiente.",
+        "I tool di un server MCP seguono le stesse regole di design, e il loro output è un canale non fidato."
+      ],
+      "quiz": [
+        {
+          "id": "m09-l3-q1",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Vuoi che l'applicazione carichi nel contesto lo schema del database aziendale all'inizio di ogni sessione, senza che il modello debba decidere di chiederlo. Quale primitiva MCP usi?",
+          "opzioni": [
+            "Una resource, che l'applicazione legge e porta nel contesto",
+            "Un tool, che il modello invoca quando gli serve lo schema",
+            "Un prompt, che l'utente seleziona da un menu",
+            "Un transport stdio dedicato allo schema"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Le resources sono dati che l'applicazione legge e porta nel contesto. Un tool lo attiva il modello, che dovrebbe decidere di chiederlo. Un prompt è un modello che sceglie l'utente. Il transport è il canale di comunicazione, non una primitiva."
+        },
+        {
+          "id": "m09-l3-q2",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Il team piattaforma vuole esporre il sistema di ticketing a Claude Code di 80 sviluppatori e a un agente interno di supporto. Quale configurazione è corretta?",
+          "opzioni": [
+            "Un server stdio installato a mano sul portatile di ciascuno, con un token amministrativo comune",
+            "Un server HTTP remoto con autenticazione OAuth o token con scope, configurato nel progetto committato",
+            "Un server HTTP remoto aperto sulla rete interna, senza autenticazione, perché è già dietro VPN",
+            "Il server nella configurazione personale di ogni sviluppatore, con il token scritto nel file"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Molti client e un servizio condiviso indicano HTTP remoto con autenticazione reale, e la configurazione di progetto committata dà a tutti la stessa versione. Il token comune è shared-credential. La 'fiducia per default' dietro VPN non è autenticazione. La configurazione personale con token in chiaro unisce personal-config e credenziale esposta."
+        },
+        {
+          "id": "m09-l3-q3",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Il file di configurazione MCP del progetto è committato e contiene un header Authorization con il token scritto per esteso. Cosa cambi?",
+          "opzioni": [
+            "Sposti il server nella configurazione personale di chi ha il token",
+            "Converti il server da HTTP a stdio, che non richiede token",
+            "Codifichi il token in base64 nel file, così non è leggibile",
+            "Fai leggere il token da una variabile d'ambiente nel file e ruoti il token già esposto"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "La configurazione di progetto resta committata e i segreti arrivano da variabili d'ambiente; un token già finito in git va ruotato. Spostarlo nella configurazione personale rompe la condivisione del team. Cambiare transport non risolve se il server è remoto. Base64 non è cifratura."
+        }
+      ]
+    },
+    {
+      "id": "m09-l4",
+      "titolo": "Scegliere il meccanismo giusto",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#83-choosing-a-capability-mechanism",
+      "corpo": "## Quattro modi per dare una capacità a Claude\n\nQuando un'applicazione ha bisogno che Claude \"sappia fare\" qualcosa di nuovo, le strade sono quattro. L'esame ti dà uno scenario e chiede quale scegliere. Il criterio è sempre lo stesso: **dove deve vivere la capacità e chi la mantiene**.\n\n| Meccanismo | Dove vive / chi lo mantiene | Quando sceglierlo |\n|---|---|---|\n| **Built-in tool** | Fornito dalla piattaforma o dall'SDK | Il bisogno è generico: file, shell, web search, esecuzione di codice |\n| **Custom tool** | Nella tua applicazione, mantenuto da te | La capacità è specifica di un solo prodotto |\n| **Skill** | Istruzioni e file impacchettati, caricati quando servono | Al modello serve sapere *come* fare una procedura, non una nuova azione |\n| **MCP server** | Server separato, mantenuto dal suo proprietario, usabile da qualsiasi client MCP | La stessa capacità va riusata da molti client, superfici o team |\n\n## La regola in una riga\n\n> Le **Skill** cambiano ciò che il modello **sa**, i **tool** cambiano ciò che il modello **può fare**, e **MCP** è la risposta quando lo scenario parla di **riuso tra superfici**.\n\nVediamo ognuno con un esempio.\n\n### Built-in tool\n\nSe il tuo agente deve cercare sul web o eseguire un calcolo in Python, non scrivere un tool tuo: web search e code execution esistono già e girano sull'infrastruttura di Anthropic. Reinventarli significa mantenere codice senza vantaggi.\n\n### Custom tool\n\nIl tuo agente finanza ha bisogno di \"categorizza questa transazione secondo le mie regole di budget\". È una logica che esiste solo in quell'app, con il tuo database. Un custom tool definito nell'applicazione è la scelta più semplice: niente server in più, niente protocollo in più.\n\n### Skill\n\nUna **Skill** è un pacchetto di istruzioni (più eventuali script e file di riferimento) che il modello carica **quando servono**. Non aggiunge un'azione nuova: aggiunge **know-how**. Esempi: \"come scriviamo i report trimestrali in questa azienda\", \"la procedura per riconciliare l'estratto conto Amex con le spese\", \"le convenzioni del nostro codice\". Se il problema è che il modello *non sa come* fare una cosa che ha già gli strumenti per fare, la risposta è una Skill.\n\n### MCP server\n\nIl CRM aziendale deve essere accessibile da Claude Code per gli sviluppatori, da un assistente su Slack per il commerciale e da un agente interno di supporto. Tre superfici, stessi dati, stesso team proprietario: un **server MCP** scritto una volta e mantenuto da chi gestisce il CRM è la soluzione naturale.\n\n## L'errore più frequente: tutto in MCP\n\nIl riflesso \"facciamo un server MCP\" è forte, ma per un'integrazione usata da **una sola app** MCP aggiunge solo costi:\n\n- un processo o un servizio in più da far girare e aggiornare;\n- un livello di autenticazione in più, se è remoto;\n- un altro punto da monitorare e da mettere in sicurezza.\n\nE nessun beneficio, perché non c'è nessun secondo client che lo riusi. È la trappola **everything-through-MCP**.\n\n> ⚠️ Segnali nello scenario: \"solo la nostra app\", \"un'unica integrazione\", \"logica specifica del prodotto\" → custom tool. \"Più team\", \"Claude Code e anche l'app web\", \"vogliamo riusarlo\" → MCP.\n\n## Come ragionare su uno scenario\n\nFatti queste domande, in ordine:\n\n1. **Serve un'azione nuova o una conoscenza nuova?** Conoscenza o procedura → Skill.\n2. **L'azione è generica?** File, shell, web, codice → built-in tool.\n3. **Quanti client o superfici devono usarla?** Uno → custom tool. Molti → MCP server.\n4. **Chi la mantiene?** Se il proprietario naturale è un altro team (il team del CRM, il team dati), MCP permette a loro di mantenerla e a tutti di usarla.\n\nLe opzioni si combinano: un server MCP espone i tool del CRM, una Skill insegna al modello la procedura commerciale che li usa.\n\n> 💡 Se due opzioni sembrano funzionare entrambe, scegli la più leggera che soddisfa il requisito. L'esame premia la soluzione con meno parti in movimento.\n\n> 🔧 Prova pratica: elenca le capacità dei tuoi due agenti (mail→calendario e finanza) e classifica ciascuna come built-in, custom tool, Skill o MCP. Ce n'è qualcuna che hai messo in un server MCP ma è usata da un solo agente?\n\n## Glossario d'esame\n\n| Termine | Significato |\n|---|---|\n| built-in tool | Tool fornito dalla piattaforma o dall'SDK |\n| custom tool | Tool definito ed eseguito dalla tua applicazione |\n| Skill | Pacchetto di istruzioni e file caricato quando serve |\n| MCP server | Server che espone capacità a qualsiasi client MCP |\n| surface | Punto d'uso di Claude: Claude Code, app web, Slack, la tua app |\n| reuse | Riutilizzo della stessa capacità da più client o team |\n",
+      "punti_chiave": [
+        "Built-in tool per bisogni generici (file, shell, web, codice).",
+        "Custom tool per capacità specifiche di un solo prodotto, mantenute da te.",
+        "Skill quando al modello serve know-how o una procedura, non una nuova azione.",
+        "MCP server quando la stessa capacità va riusata da molti client, superfici o team.",
+        "MCP per un'integrazione usata da una sola app aggiunge un server senza benefici (everything-through-MCP)."
+      ],
+      "quiz": [
+        {
+          "id": "m09-l4-q1",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Un'app di note ha bisogno che Claude cerchi informazioni aggiornate sul web per completare gli appunti. Cosa scegli?",
+          "opzioni": [
+            "Un server MCP di ricerca web scritto e ospitato dal team",
+            "Un custom tool che chiama un'API di ricerca a pagamento",
+            "Il tool built-in di web search della piattaforma",
+            "Una Skill che spiega al modello come cercare sul web"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "La ricerca web è un bisogno generico già coperto da un built-in tool. Un server MCP o un custom tool reinventano qualcosa che esiste. Una Skill aggiunge conoscenza, non la capacità di eseguire ricerche."
+        },
+        {
+          "id": "m09-l4-q2",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Claude ha già accesso ai tool per leggere fogli di calcolo e scrivere documenti, ma produce report trimestrali che non seguono la struttura e le convenzioni dell'azienda. Cosa aggiungi?",
+          "opzioni": [
+            "Una Skill con la procedura e i modelli del report trimestrale",
+            "Un nuovo custom tool 'genera_report_trimestrale'",
+            "Un server MCP che espone i fogli di calcolo",
+            "Più tool di scrittura documenti, ognuno per una sezione"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il modello ha già le azioni che servono; gli manca il know-how. Una Skill cambia ciò che il modello sa. Un nuovo tool o un server MCP aggiungono azioni o accesso, che non mancano. Più tool simili sono la trappola more-tools."
+        },
+        {
+          "id": "m09-l4-q3",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Un'app web interna deve calcolare uno sconto con regole commerciali che esistono solo in quell'app. Un architetto propone di metterle in un server MCP. Cosa rispondi?",
+          "opzioni": [
+            "Giusto: MCP è lo standard e va usato per tutte le integrazioni",
+            "Meglio un custom tool nell'app: un server MCP aggiunge un servizio da gestire senza riuso",
+            "Meglio una Skill che descrive le regole di sconto al modello",
+            "Meglio il tool built-in di code execution con le regole nel prompt"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Una capacità specifica di un solo prodotto e senza altri client si implementa come custom tool: MCP qui è la trappola everything-through-MCP. Una Skill dà istruzioni ma non esegue il calcolo in modo affidabile con i dati dell'app. Code execution con le regole nel prompt è fragile e duplica logica già presente."
+        }
+      ]
+    }
+  ],
+  "flashcard": [
+    {
+      "fronte": "Le cinque parti di un buon tool",
+      "retro": "Schema (tipi, required, enum, strict), descrizione (cosa, quando sì e quando no, parametri con esempi), forma della risposta (minima), errori (is_error azionabile), approvazione per gli effetti collaterali."
+    },
+    {
+      "fronte": "Il modello sceglie il tool sbagliato o passa argomenti errati: prima correzione?",
+      "retro": "La descrizione del tool (e poi lo schema). Non aggiungere altri tool: è la trappola more-tools."
+    },
+    {
+      "fronte": "Chiamate parallele: come tornano i risultati?",
+      "retro": "Tutti i tool_result in un solo messaggio user, ciascuno con il tool_use_id della chiamata, dopo aver aggiunto l'intero turno dell'assistente."
+    },
+    {
+      "fronte": "Valori di tool_choice",
+      "retro": "auto (decide il modello, default), none (niente tool), any (deve usarne uno), tool (deve usare quello indicato). Sui modelli più recenti any e tool danno 400."
+    },
+    {
+      "fronte": "Alternative al forcing di un tool sui modelli recenti",
+      "retro": "auto con un'istruzione chiara; strict tool use per argomenti conformi; structured outputs se il forcing serviva solo a ottenere JSON."
+    },
+    {
+      "fronte": "Client tool vs server tool",
+      "retro": "I client tool li esegue la tua applicazione nel ciclo tool_use/tool_result. I server tool (web search, web fetch, code execution) girano sull'infrastruttura di Anthropic senza ciclo tuo."
+    },
+    {
+      "fronte": "Le tre primitive MCP e chi le controlla",
+      "retro": "Tools: il modello. Resources: l'applicazione. Prompts: l'utente."
+    },
+    {
+      "fronte": "stdio vs HTTP in MCP",
+      "retro": "stdio: processo locale lanciato dal client, per un utente. HTTP: server remoto condiviso da molti client, che richiede autenticazione (OAuth, token con scope)."
+    },
+    {
+      "fronte": "Skill, tool, MCP in una riga",
+      "retro": "Le Skill cambiano ciò che il modello sa, i tool ciò che può fare; MCP è la risposta quando serve riuso tra superfici, client o team."
+    },
+    {
+      "fronte": "defer_loading",
+      "retro": "Proprietà di un tool usata con il tool search: la definizione resta fuori dal contesto finché il modello non la cerca. Utile con set di tool molto grandi."
+    }
+  ],
+  "quiz_modulo": [
+    {
+      "id": "m09-qm-q1",
+      "dominio": "d8",
+      "tipo": "singola",
+      "domanda": "Un agente ha 60 tool, molti con nomi e scopi simili ('search_docs', 'find_document', 'lookup_file'). Sceglie spesso quello sbagliato. Qual è l'intervento migliore?",
+      "opzioni": [
+        "Aggiungere altri tool più specifici per i casi in cui sbaglia",
+        "Consolidare i tool sovrapposti, migliorarne le descrizioni e, se il set resta grande, usare tool search con defer_loading",
+        "Forzare il tool corretto con tool_choice in ogni richiesta",
+        "Passare al modello di fascia più alta lasciando invariati i tool"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Pochi tool senza sovrapposizioni e descrizioni chiare riducono l'ambiguità; il tool search tiene fuori dal contesto le definizioni non necessarie. Più tool è la trappola more-tools. Il forcing non si può fare per ogni richiesta e sui modelli recenti dà 400. Cambiare tier non risolve l'ambiguità."
+    },
+    {
+      "id": "m09-qm-q2",
+      "dominio": "d8",
+      "tipo": "multipla",
+      "domanda": "Il tool 'send_payment' dell'agente finanza è pronto. Quali due accorgimenti sono necessari? Scegli 2 risposte.",
+      "opzioni": [
+        "Un passo di conferma dell'utente prima che il pagamento venga eseguito",
+        "strict: true sullo schema, così importo e IBAN rispettano il formato previsto",
+        "tool_choice {type: 'tool'} per garantire che il pagamento venga sempre chiamato",
+        "Restituire al modello l'intero record del conto dopo ogni pagamento",
+        "Nascondere gli errori di pagamento per non allarmare l'utente"
+      ],
+      "corrette": [
+        0,
+        1
+      ],
+      "spiegazione": "Un tool con effetti collaterali richiede approvazione, e argomenti critici come importo e IBAN beneficiano di strict tool use. Forzare il pagamento è pericoloso e sui modelli recenti dà 400. L'intero record del conto gonfia il contesto ed espone dati. Gli errori vanno restituiti con is_error."
+    },
+    {
+      "id": "m09-qm-q3",
+      "dominio": "d8",
+      "tipo": "singola",
+      "domanda": "Un ciclo tool usa questo codice: per ogni blocco tool_use esegue il tool; se fallisce scrive l'errore nei log e passa al blocco successivo senza aggiungere nulla ai messaggi. Che problema causa?",
+      "opzioni": [
+        "Nessuno: i log bastano per il debug e il modello prosegue",
+        "Il modello consuma più token perché rilegge l'errore",
+        "Il prompt caching smette di funzionare per quella conversazione",
+        "La chiamata fallita resta senza tool_result: il modello non sa cosa è successo e non può correggersi"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "Ogni tool_use deve avere il suo tool_result; un errore va restituito con is_error: true perché il modello possa recuperare. 'Nessuno' è sbagliato perché il modello non vede i log. Le altre opzioni non descrivono la conseguenza reale."
+    },
+    {
+      "id": "m09-qm-q4",
+      "dominio": "d8",
+      "tipo": "singola",
+      "domanda": "Uno sviluppatore vuole che Claude Code legga un database SQLite sul proprio portatile tramite MCP, solo per uso personale. Quale transport è più adatto?",
+      "opzioni": [
+        "stdio, con il server lanciato come processo locale dal client",
+        "HTTP remoto con OAuth, ospitato nel cloud aziendale",
+        "HTTP remoto senza autenticazione, esposto su internet",
+        "Nessun transport: il database va incollato nel prompt"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "Per un uso locale e personale stdio è semplice e non espone nulla in rete. HTTP remoto con OAuth è sovradimensionato per un singolo utente e un file locale. HTTP senza autenticazione è un rischio. Incollare il database nel contesto non scala ed è bloat."
+    },
+    {
+      "id": "m09-qm-q5",
+      "dominio": "d8",
+      "tipo": "singola",
+      "domanda": "Il CRM aziendale deve essere accessibile da Claude Code per gli ingegneri, da un bot Slack per i commerciali e da un agente di supporto. Lo mantiene il team CRM. Quale meccanismo scegli?",
+      "opzioni": [
+        "Tre custom tool, uno per ciascuna applicazione, scritti da ogni team",
+        "Una Skill che descrive al modello la struttura del CRM",
+        "Un server MCP mantenuto dal team CRM, usato da tutte e tre le superfici",
+        "Il tool built-in di web fetch puntato all'interfaccia web del CRM"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "Riuso tra più superfici e un proprietario naturale diverso dai consumatori: è il caso d'uso di MCP. Tre custom tool triplicano manutenzione e incoerenze. Una Skill non dà accesso ai dati. Web fetch su un'interfaccia web è fragile e non autentica gli utenti correttamente."
+    },
+    {
+      "id": "m09-qm-q6",
+      "dominio": "d8",
+      "tipo": "singola",
+      "domanda": "Un'applicazione usa un tool forzato con tool_choice {type: 'any'} perché il modello passava date in un formato sbagliato. Dopo la migrazione a Claude Opus 5.5 le richieste danno 400. Cosa fai?",
+      "opzioni": [
+        "Passi a tool_choice {type: 'tool'}, che indica un tool preciso",
+        "Usi tool_choice auto, strict: true sul tool e una descrizione con il formato data ed esempio",
+        "Torni al modello precedente senza cambiare il codice",
+        "Ritenti la richiesta fino a tre volte con backoff esponenziale"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Il forcing sui modelli più recenti dà 400, e comunque non correggeva il formato degli argomenti: lo fanno strict tool use e la descrizione. 'tool' è anch'esso forcing. Tornare indietro evita il problema invece di risolverlo. Ritentare un 400 è retry-everything."
+    },
+    {
+      "id": "m09-qm-q7",
+      "dominio": "d8",
+      "tipo": "multipla",
+      "domanda": "Il team vuole condividere un server MCP remoto di monitoraggio con tutti gli sviluppatori. Quali due pratiche sono corrette? Scegli 2 risposte.",
+      "opzioni": [
+        "Configurarlo nel file di progetto committato nel repository",
+        "Leggere il token di accesso da una variabile d'ambiente richiamata nel file",
+        "Chiedere a ciascuno di configurarlo nelle proprie impostazioni personali",
+        "Usare un unico token amministrativo condiviso scritto nel file",
+        "Esporlo senza autenticazione perché i dati di monitoraggio non sono sensibili"
+      ],
+      "corrette": [
+        0,
+        1
+      ],
+      "spiegazione": "La configurazione di progetto committata dà a tutti la stessa versione; i segreti arrivano da variabili d'ambiente. La configurazione personale è la trappola personal-config. Un token amministrativo condiviso è shared-credential. Un server remoto richiede autenticazione."
+    },
+    {
+      "id": "m09-qm-q8",
+      "dominio": "d8",
+      "tipo": "singola",
+      "domanda": "Un agente deve conoscere la procedura interna per gestire un reclamo (quali controlli fare, in che ordine, quali formulazioni usare). Ha già i tool per leggere ordini e inviare risposte. Cosa aggiungi?",
+      "opzioni": [
+        "Un server MCP che espone la procedura come tool",
+        "Un custom tool per ogni passo della procedura",
+        "Una Skill che impacchetta la procedura e i modelli di risposta",
+        "Il tool built-in di code execution per eseguire la procedura"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "Serve know-how, non nuove azioni: è una Skill. Un server MCP o tool per ogni passo aggiungono azioni che non servono e complessità. Code execution non insegna una procedura di business."
+    },
+    {
+      "id": "m09-qm-q9",
+      "dominio": "d8",
+      "tipo": "singola",
+      "domanda": "Un tool 'get_customer' restituisce 180 campi, tra cui note interne e dati di pagamento. L'agente risponde ai clienti e talvolta cita le note interne. Cosa correggi per primo?",
+      "opzioni": [
+        "Aggiungere al prompt 'non citare mai le note interne'",
+        "Restituire dal tool solo i campi necessari alla risposta, escludendo note interne e dati di pagamento",
+        "Passare a un modello di fascia più alta che sa cosa non dire",
+        "Aggiungere un secondo tool 'get_customer_public' accanto al primo"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Il response shaping riduce il bloat e chiude un canale di fuga: ciò che il modello non vede non può ripeterlo. L'istruzione è probabilistica (prompt-guarantee). Un modello più grande non è un controllo. Un secondo tool simile lascia disponibile il primo e aumenta l'ambiguità."
+    }
+  ]
+}

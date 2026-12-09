@@ -1,0 +1,516 @@
+{
+  "id": "m10",
+  "numero": 10,
+  "titolo": "Preparazione finale",
+  "domini": [
+    "d1",
+    "d2",
+    "d3",
+    "d4",
+    "d5",
+    "d6",
+    "d7",
+    "d8"
+  ],
+  "intro": "L'ultimo modulo ti prepara al giorno d'esame: le dieci trappole che si ripetono nei distrattori, come gestire 70 domande in 120 minuti e come leggere trace, error body e usage. Tocca tutti gli 8 domini, quindi tutto l'esame: qui impari a trasformare quello che sai in punti.",
+  "lezioni": [
+    {
+      "id": "m10-l1",
+      "titolo": "Le 10 trappole d'esame",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#the-ten-trap-answers",
+      "corpo": "## Perché esistono le trappole\n\nI distrattori dell'esame non sono casuali. Quasi tutti ricadono in una manciata di errori di progettazione che sembrano ragionevoli a prima vista: sono le risposte che darebbe un ingegnere bravo ma frettoloso. Se impari a riconoscere questi dieci schemi, puoi scartare una o due opzioni prima ancora di capire a fondo lo scenario. Per ognuna trovi il nome inglese (così la riconosci nelle discussioni e nei materiali in inglese), la regola e un esempio preso dai tuoi progetti.\n\n## 1. Flagship-everywhere\n\n**L'errore:** usare il modello di punta (classe Opus) per tutto, \"per sicurezza\".\n**La regola:** il tier si sceglie su difficoltà, volume e vincolo dichiarato (latenza, budget). Compito ripetitivo e ben delimitato ad alto volume: classe Haiku. Ragionamento complesso e raro: classe Opus. Il default di produzione equilibrato è la classe Sonnet, e ci si sposta sulla base delle eval.\n**Esempio:** il tuo agente mail→calendario deve solo decidere se ognuna delle 3.000 email al giorno contiene un invito a una riunione. È una classificazione binaria: Haiku, con una eval che lo conferma. Opus moltiplica il costo senza un guadagno misurato.\n\n## 2. Agent-by-default\n\n**L'errore:** costruire un agente autonomo quando i passi sono noti in anticipo.\n**La regola:** se il percorso si può elencare, usa un workflow (o una singola chiamata). L'autonomia senza motivo è un difetto: costa di più, è meno prevedibile e più difficile da verificare.\n**Esempio:** ogni mese esporti i movimenti ING, li categorizzi con regole fisse e generi un riepilogo. Sono tre passi sempre uguali: script più una chiamata al modello per le voci ambigue, non un agente con dieci tool.\n\n## 3. Prompt-guarantee\n\n**L'errore:** affidare a una frase del system prompt una regola che deve valere *sempre*.\n**La regola:** il prompt è probabilistico; permessi, validazione in codice e hook (comandi che girano in un punto preciso del ciclo di vita, per esempio prima di una tool call) sono deterministici. Quello che è obbligatorio o distruttivo si blocca nel codice.\n**Esempio:** \"Non creare mai eventi dopo le 20:00\" nel prompt dell'agente calendario funzionerà quasi sempre. Un controllo nel codice di `create_event` (o un hook `PreToolUse`) che rifiuta l'orario funziona sempre.\n\n## 4. Cache-the-volatile\n\n**L'errore:** mettere contenuto che cambia a ogni richiesta all'inizio del prefisso che vuoi mettere in cache.\n**La regola:** il prompt caching è un *prefix match*: un byte diverso invalida tutto quello che segue. Prima il contenuto stabile, poi quello variabile; i breakpoint (`cache_control`) si piazzano secondo la frequenza con cui ogni parte cambia.\n**Esempio:** il system prompt dell'agente finanza inizia con `Data: 2026-12-09 14:32:07`. Ogni richiesta ha un prefisso nuovo e `cache_read_input_tokens` resta a 0. Sposta la data dopo il breakpoint, in fondo.\n\n## 5. Batch-for-interactive\n\n**L'errore:** usare la Message Batches API dove qualcuno sta aspettando, o il contrario.\n**La regola:** il batch costa il 50% in meno ma è asincrono (risultati entro 24 ore). Utente in attesa: realtime con streaming. Lavoro di massa che può aspettare: batch.\n**Esempio:** chiedi in chat all'agente finanza \"com'è andato il portafoglio oggi?\": realtime. Ricategorizzare di notte 20.000 transazioni storiche: batch, con i risultati riabbinati per `custom_id`. Entrambe le direzioni sono trappole.\n\n## 6. Everything-through-MCP\n\n**L'errore:** avvolgere in un server MCP un'integrazione usata da una sola applicazione.\n**La regola:** MCP conviene quando la stessa capacità va riusata da più client o superfici. Un'integrazione specifica di un'app è un custom tool definito nell'app.\n**Esempio:** la funzione che legge il tuo foglio di budget serve solo all'agente finanza: custom tool. Se invece la vuoi usare da Claude Code, dall'app desktop e da due agenti diversi, un server MCP ha senso.\n\n## 7. More-tools\n\n**L'errore:** aggiungere un tool nuovo quando il modello sceglie il tool sbagliato o passa argomenti sbagliati.\n**La regola:** la scelta del tool dipende dalle descrizioni e dagli schemi. Prima correggi la descrizione (cosa fa, quando usarlo e quando no, formato dei parametri con un esempio), poi elimina le sovrapposizioni.\n**Esempio:** l'agente calendario confonde `search_events` e `list_events`. Aggiungere `find_events` peggiora le cose: riscrivi le due descrizioni o uniscile in un unico tool.\n\n## 8. Shared-credential\n\n**L'errore:** far agire l'agente con un unico account di servizio con permessi ampi per tutti gli utenti.\n**La regola:** l'agente agisce con i permessi dell'utente che lo usa. Una credenziale condivisa cancella i confini tra utenti e la tracciabilità (audit trail).\n**Esempio:** se offrissi l'agente mail→calendario ai colleghi, ognuno dovrebbe autorizzare il proprio account (OAuth per utente), non passare tutti da un account con accesso a tutti i calendari.\n\n## 9. Personal-config\n\n**L'errore:** mettere uno standard di team nella configurazione personale.\n**La regola:** quello che vale per tutto il team va nella configurazione di progetto versionata: il `CLAUDE.md` di progetto, `.claude/rules/`, `.claude/settings.json`. `~/.claude/CLAUDE.md` e `CLAUDE.local.md` arrivano a una persona sola.\n**Esempio:** le convenzioni di commit del repo scritte nel tuo `~/.claude/CLAUDE.md` funzionano per te e per nessun altro, e nemmeno nella CI.\n\n## 10. Retry-everything\n\n**L'errore:** rispondere a ogni errore con un retry.\n**La regola:** il retry con backoff serve per gli errori transitori (429, 500, 529, timeout). Un 400 fallisce uguale finché non correggi la request; un'allucinazione ripetuta produce un'altra allucinazione.\n**Esempio:** l'agente riceve un 400 `invalid_request_error` perché il codice manda un assistant turn precompilato (*prefill*). Tre retry danno tre 400: va tolto il prefill.\n\n> ⚠️ Nelle multiple applica le trappole **a ogni opzione**: basta un'opzione \"trappola\" scelta per perdere l'intera domanda.\n\n> 💡 Un trucco: quando un'opzione contiene \"sempre\", \"per sicurezza\" o \"aggiungi un altro...\", controlla se ricade in una delle dieci trappole.\n\n## Glossario d'esame\n\n| Termine inglese | Significato |\n|---|---|\n| trap answer | risposta trappola, errore tipico |\n| binding constraint | il vincolo che decide (latenza, budget) |\n| prefix match | corrispondenza esatta dall'inizio del prompt |\n| custom tool | tool definito ed eseguito dalla tua applicazione |\n| audit trail | registro di chi ha fatto cosa |\n| transient error | errore temporaneo, che un retry può risolvere |\n",
+      "punti_chiave": [
+        "Il tier si sceglie su difficoltà, volume e vincolo dichiarato, non \"per sicurezza\".",
+        "Se i passi sono noti, workflow: l'autonomia senza motivo è un difetto.",
+        "Regole obbligatorie e azioni distruttive si bloccano nel codice o con hook, non nel prompt.",
+        "Cache: prima lo stabile, breakpoint per frequenza; batch solo dove nessuno aspetta.",
+        "Tool sbagliato: correggi le descrizioni. MCP solo per il riuso tra più client e superfici.",
+        "Credenziali per utente, standard di team in configurazione di progetto, retry solo su errori transitori."
+      ],
+      "quiz": [
+        {
+          "id": "m10-l1-q1",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Un'app di note vocali fa 500.000 richieste al giorno per assegnare a ogni nota una di 12 etichette fisse. Con il tier Haiku la eval dà il 97% di accuratezza, sopra il target del 95%. Il product manager vuole passare alla classe Opus \"per avere margine\". Cosa rispondi?",
+          "opzioni": [
+            "Restare su Haiku: compito delimitato, ad alto volume e già sopra il target secondo le eval",
+            "Passare a Opus solo per le note più lunghe, senza misurare se migliora qualcosa",
+            "Passare a Opus e attivare il prompt caching per compensare il costo maggiore",
+            "Passare a Sonnet, perché il tier bilanciato è sempre la scelta giusta in produzione"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "È la trappola *flagship-everywhere*: il compito è ripetitivo e ben delimitato, ad alto volume, e le eval dicono che Haiku basta. Restare su Haiku è corretto. Passare a Opus per le note lunghe \"senza misurare\" cambia il tier senza prove. Il caching riduce il costo dell'input ma non giustifica un tier di cui non c'è bisogno. Sonnet è un punto di partenza, non una regola che vale \"sempre\" quando i dati dicono altro."
+        },
+        {
+          "id": "m10-l1-q2",
+          "dominio": "d7",
+          "tipo": "singola",
+          "domanda": "Un agente che gestisce rimborsi ha nel system prompt: \"Non approvare mai rimborsi sopra 500 €\". In un audit trovi due rimborsi da 800 € approvati dopo che i clienti avevano scritto messaggi molto insistenti. Qual è la correzione giusta?",
+          "opzioni": [
+            "Ripetere la regola in maiuscolo sia all'inizio che alla fine del system prompt",
+            "Aggiungere esempi few-shot di rimborsi alti rifiutati in modo cortese",
+            "Validare l'importo nel codice del tool di rimborso e rifiutare la chiamata sopra soglia",
+            "Passare a un modello più capace, che segue meglio le istruzioni sotto pressione"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Trappola *prompt-guarantee*: una regola che deve valere sempre va imposta in modo deterministico. Una validazione nel codice del tool (o un hook prima della tool call) blocca ogni importo sopra soglia, qualunque cosa scriva il cliente. Maiuscole, esempi few-shot e un modello più capace rendono la violazione più rara, ma restano probabilistici: non la rendono impossibile."
+        },
+        {
+          "id": "m10-l1-q3",
+          "dominio": "d8",
+          "tipo": "singola",
+          "domanda": "Il tuo agente sceglie spesso `get_invoice` quando dovrebbe usare `get_payment`: le descrizioni dicono solo \"Gets invoice data\" e \"Gets payment data\". Un collega propone di aggiungere un terzo tool `get_invoice_or_payment`. Cosa fai?",
+          "opzioni": [
+            "Aggiungo il terzo tool, così il modello ha un'opzione che copre i casi dubbi",
+            "Forzo la chiamata al tool giusto con `tool_choice` impostato su un tool specifico",
+            "Scrivo nel system prompt di riflettere con attenzione prima di scegliere il tool",
+            "Riscrivo le due descrizioni: cosa restituiscono, quando usarle e quando no, con un esempio"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Trappola *more-tools*: la scelta del tool dipende dalle descrizioni, e queste sono troppo vaghe. La correzione è riscriverle con quando usarle e quando no, più un esempio. Un terzo tool sovrapposto aumenta la confusione. Forzare un tool specifico non risolve la scelta (decidi tu al posto del modello) e i modelli più recenti rifiutano `tool_choice` forzato. \"Rifletti con attenzione\" non dà al modello nessuna informazione nuova."
+        },
+        {
+          "id": "m10-l1-q4",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Un'azienda genera ogni domenica notte 40.000 riassunti di contratti per un report che il legale legge il lunedì pomeriggio. Oggi usa la Messages API in realtime con streaming. Cosa conviene cambiare?",
+          "opzioni": [
+            "Niente: lo streaming è il modo più veloce e quindi il più adatto anche ai lavori di massa",
+            "Passare alla Message Batches API: costa il 50% in meno e i tempi di consegna bastano",
+            "Passare al batch e mostrare ai legali i riassunti mentre arrivano, in streaming",
+            "Restare in realtime ma togliere lo streaming, così ogni richiesta costa meno"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Nessuno aspetta i riassunti in tempo reale: è il caso tipico del batch (50% in meno su tutti i token, risultati entro 24 ore, abbinati per `custom_id`). Lo streaming migliora la latenza percepita da un utente in attesa, che qui non c'è. Il batch non trasmette i risultati in streaming. Togliere lo streaming non cambia il prezzo per token."
+        }
+      ]
+    },
+    {
+      "id": "m10-l2",
+      "titolo": "Strategia del giorno d'esame",
+      "minuti": 25,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#exam-day-strategy",
+      "corpo": "## Il tempo è una risorsa da pianificare\n\nAll'esame hai 120 minuti per 70 domande, cioè circa 1,7 minuti a domanda. Sembra abbastanza, ma molte domande contengono codice, un error body, una trace o i numeri di `usage`, e alcune sono multiple. Senza un piano rischi di arrivare alle ultime dieci domande con cinque minuti.\n\n## Il piano a due passaggi\n\n**Primo passaggio: tutte le domande, a ritmo sostenuto.** Punta a circa 1,5 minuti a domanda, così finisci il primo giro in poco più di 100 minuti e ti restano 15 minuti per le domande segnate. Tre punti di controllo da tenere a mente:\n\n| Minuto | Dovresti essere circa alla domanda |\n|---|---|\n| 30 | 20 |\n| 60 | 40 |\n| 90 | 60 |\n\nSe sei in ritardo a un controllo, non andare nel panico: accorcia il tempo sulle domande successive e segna di più.\n\n**Secondo passaggio: solo le domande segnate (*flagged*).** Ci torni con la testa più fresca e spesso con un indizio trovato in un'altra domanda.\n\n> 💡 Regola dei 3 minuti: se una domanda ti sta prendendo più di tre minuti, scegli la risposta migliore che hai, segnala e vai avanti. Non lasciare mai una domanda vuota: una risposta a caso ha almeno una possibilità.\n\n## Come leggere una domanda: cinque passi\n\n1. **Leggi la domanda finale prima dello scenario.** \"Qual è la causa?\", \"Qual è la prima cosa da fare?\" e \"Quale soluzione costa meno?\" chiedono cose diverse.\n2. **Leggi l'artefatto e dagli un nome.** È un problema di `stop_reason`? Di prefisso della cache? Di classe d'errore? Di descrizione del tool? Di configurazione personale o di progetto? Nominare il meccanismo spesso basta a prevedere la risposta.\n3. **Cerca il vincolo che decide** (*binding constraint*): \"un utente aspetta\", \"nessun team operativo\", \"i dati non possono uscire dalla rete\", \"budget fisso\". Una risposta tecnicamente bella che ignora il vincolo è sbagliata.\n4. **Conta quante risposte servono.** \"Select TWO\" vuol dire due. Su una multipla nessun credito parziale: valuta ogni opzione come un vero/falso indipendente.\n5. **Elimina con le trappole.** Opus \"per sicurezza\", agente dove basta un workflow, regola nel prompt, retry su un 400, credenziale condivisa: via.\n\n## Quando cambiare una risposta\n\nCambia una risposta solo se trovi un **errore preciso** nel ragionamento di prima: hai letto male un numero, hai ignorato un vincolo, hai scoperto in un'altra domanda un fatto che la smentisce. \"Adesso mi sembra meglio l'altra\" non è un motivo: il primo istinto ragionato di solito è più affidabile di un ripensamento senza nuovi elementi.\n\n## Segnali tipici nelle opzioni\n\n- Due opzioni quasi identiche che differiscono per un dettaglio: la risposta è spesso una delle due, e il dettaglio è il punto della domanda.\n- Opzioni assolute (\"garantisce\", \"sempre\", \"elimina del tutto\"): diffida, specie se riguardano prompt o modelli, che sono probabilistici.\n- Opzioni che correggono il sintomo (retry, modello più grande, finestra di contesto più ampia) contro opzioni che correggono la causa (request, descrizione, prefisso, hook): all'esame vince quasi sempre la causa.\n\n## Prima e durante il giorno d'esame\n\n- La sera prima: ripassa le dieci trappole e le flashcard, non iniziare argomenti nuovi.\n- L'esame si fa con Pearson VUE, online (OnVUE) o in un test center. La seduta dura circa 135 minuti in tutto, di cui 120 per rispondere: organizzati di conseguenza.\n- Se serve spostare l'appuntamento: è gratuito fino a 1 ora prima per OnVUE e fino a 48 ore prima in un test center.\n- Il report finale riporta la percentuale per dominio: se dovessi ripetere l'esame, è la tua lista di studio.\n\n> 🔧 Fai la simulazione di questa app con un timer e i tre punti di controllo proporzionati (35 domande in 60 minuti: circa la domanda 10 al minuto 15, la 20 al minuto 32, la 30 al minuto 50). Annota dove hai perso tempo.\n\n## Glossario d'esame\n\n| Termine inglese | Significato |\n|---|---|\n| flag for review | segnala la domanda per rivederla |\n| first pass | primo passaggio su tutte le domande |\n| seat time | durata complessiva della seduta |\n| stem | testo della domanda con lo scenario |\n| root cause | causa vera del problema |\n| reschedule | spostare l'appuntamento |\n",
+      "punti_chiave": [
+        "70 domande in 120 minuti: circa 1,7 minuti a domanda; punta a 1,5 al primo passaggio.",
+        "Controlli: domanda 20 al minuto 30, 40 al 60, 60 al 90.",
+        "Leggi prima la domanda finale, poi l'artefatto; nomina il meccanismo prima delle opzioni.",
+        "Oltre 3 minuti: rispondi, segnala, vai avanti. Non lasciare risposte vuote.",
+        "Cambia una risposta solo davanti a un errore preciso."
+      ],
+      "quiz": [
+        {
+          "id": "m10-l2-q1",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Al minuto 60 sei alla domanda 28 su 70. Quale strategia è la più sensata per il resto dell'esame?",
+          "opzioni": [
+            "Rallentare per ridurre gli errori, visto che le domande rimaste contano di più",
+            "Saltare tutte le domande con codice e tornarci solo se resta tempo alla fine",
+            "Accelerare a circa 1,3 minuti a domanda, segnare i casi lunghi e rivederli alla fine",
+            "Rispondere a caso alle ultime 20 domande, per avere almeno il tempo di rivedere le prime"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Sei indietro (il controllo dei 60 minuti è attorno alla domanda 40): restano 60 minuti per 42 domande, quindi serve un ritmo più veloce, segnando le domande lunghe da rivedere alla fine. Rallentare peggiora il ritardo, e le domande finali non valgono di più. Saltare tutte le domande con codice scarta una parte enorme dell'esame. Rispondere a caso alle ultime 20 butta punti che puoi ancora prendere."
+        },
+        {
+          "id": "m10-l2-q2",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Rileggi una domanda segnata. Avevi scelto \"fix the request\" per un errore 400; ora ti viene il dubbio che \"retry with backoff\" sia più robusta, ma non hai trovato nessun fatto nuovo. Cosa fai?",
+          "opzioni": [
+            "Tengo la risposta: un 400 non è transitorio e il dubbio non nasce da un errore preciso",
+            "Cambio risposta: un retry con backoff rende il sistema più robusto in ogni caso",
+            "Cambio risposta: all'esame la seconda idea è in genere più corretta della prima",
+            "Lascio la domanda senza risposta, così non rischio di perdere punti su un dubbio"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Si cambia una risposta solo davanti a un errore preciso. Qui il ragionamento originale è corretto: un 400 `invalid_request_error` fallisce uguale a ogni retry, quindi va corretta la request. Il retry \"rende robusto in ogni caso\" è la trappola *retry-everything*. Non esiste una regola per cui la seconda idea sia migliore. Lasciare vuota una domanda non protegge da niente: una risposta sbagliata non toglie punti."
+        },
+        {
+          "id": "m10-l2-q3",
+          "dominio": "d1",
+          "tipo": "multipla",
+          "domanda": "Lo stem di una domanda dice: \"A startup with no operations team needs a long-running agent in production within two weeks.\" Quali due elementi dello stem dovresti trattare come vincoli decisivi per la scelta del runtime? Scegli 2 risposte.",
+          "opzioni": [
+            "La parola \"startup\", che indica la necessità di usare il tier più economico",
+            "Il fatto che l'agente debba girare a lungo, che esclude qualsiasi soluzione gestita",
+            "La parola \"agent\", che indica di scegliere il framework con più funzionalità",
+            "L'assenza di un team operativo, che spinge verso un runtime gestito da altri",
+            "La scadenza di due settimane, che premia la velocità di messa in produzione"
+          ],
+          "corrette": [
+            3,
+            4
+          ],
+          "spiegazione": "Nessun team operativo e tempi stretti sono i vincoli decisivi e puntano entrambi verso un runtime gestito, con sandbox per sessione (Managed Agents). \"Startup\" non dice nulla sul tier del modello. Le sessioni lunghe non escludono una soluzione gestita: le sessioni di lunga durata sono proprio uno dei suoi casi d'uso. La parola \"agent\" non giustifica il framework più complesso."
+        }
+      ]
+    },
+    {
+      "id": "m10-l3",
+      "titolo": "Leggere trace, error body e usage",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#worked-questions",
+      "corpo": "## Gli artefatti sono la domanda\n\nMolti stem contengono un pezzo di realtà: una trace di un agente, un error body JSON, i campi `usage`, un frammento di request o di log di streaming. Non sono decorazioni: di solito la risposta è già scritta lì, e le opzioni servono a vedere se l'hai letta. Il metodo:\n\n1. **Riconosci il tipo di artefatto.**\n2. **Vai ai campi che contano** (tabella sotto).\n3. **Nomina il meccanismo** prima di leggere le opzioni.\n4. **Prevedi la risposta**, poi cercala tra le opzioni.\n\n| Artefatto | Campi da guardare per primi | Domanda da farti |\n|---|---|---|\n| Error body | status HTTP, `error.type`, `message` | transitorio (retry) o da correggere (fix)? |\n| Trace di un agente | `stop_reason`, sequenza di tool call, `is_error`, numero di iterazioni | quale pattern manca? |\n| `usage` | `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` | dove va il costo? la cache viene letta? |\n| Log di streaming | ordine degli eventi, `message_delta`, `message_stop` | dove si ferma il codice e dove dovrebbe fermarsi? |\n| Request | ordine tools → system → messages, posizione di `cache_control`, parametri | cosa cambia tra una richiesta e l'altra? |\n\n## Caso 1: l'error body\n\nIl tuo agente finanza, appena migrato a un modello recente, restituisce questo a ogni chiamata. Il wrapper ha già fatto 3 retry.\n\n```json\n{\n  \"type\": \"error\",\n  \"error\": {\n    \"type\": \"invalid_request_error\",\n    \"message\": \"This model does not support assistant message prefill. The conversation must end with a user message.\"\n  }\n}\n```\n\n**Ragionamento.** Status 400, `invalid_request_error`: è un problema della request, non del servizio. Il messaggio nomina la causa: il codice aggiunge un assistant turn precompilato (per esempio `{` per forzare il JSON). Sui modelli recenti il prefill non è più supportato. **Mossa:** togli il prefill; per avere JSON usa gli structured outputs (`output_config.format`); per evitare preamboli, un'istruzione diretta. E rimuovi il retry sui 400: tre tentativi identici danno tre errori identici.\n\n## Caso 2: i numeri di usage\n\nL'agente mail→calendario ha un system prompt stabile di circa 9.000 token con un breakpoint `cache_control`. Riceve un'email ogni 20-30 minuti. In ogni richiesta vedi:\n\n```json\n\"usage\": {\n  \"input_tokens\": 340,\n  \"cache_creation_input_tokens\": 9120,\n  \"cache_read_input_tokens\": 0,\n  \"output_tokens\": 180\n}\n```\n\n**Ragionamento.** La cache viene **scritta** ogni volta e **mai letta**. Due cause possibili: il prefisso cambia a ogni richiesta (un timestamp, un ID nel system prompt) oppure le voci scadono prima di essere riutilizzate. Il system prompt è stabile, quindi guarda il tempo: la cache predefinita dura 5 minuti (ogni lettura rinnova il timer), e qui le richieste arrivano ogni 20-30 minuti. **Mossa:** usa la cache da 1 ora (la scrittura costa 2 volte il prezzo base invece di 1,25, ma poi le letture costano una frazione) oppure accetta che con questo traffico la cache non rende. Verifica il risultato su `cache_read_input_tokens`, mai a occhio.\n\n## Caso 3: la trace di un agente\n\n```text\niter 1  tool_use  get_transactions {\"month\": \"novembre\"}\n        tool_result \"\"                         (is_error: false)\niter 2  tool_use  get_transactions {\"month\": \"novembre\"}\n        tool_result \"\"                         (is_error: false)\n...\niter 25 tool_use  get_transactions {\"month\": \"novembre\"}\n        -> processo terminato dal timeout del server\n```\n\n**Ragionamento.** Due difetti. Il tool fallisce (si aspettava un formato come `2026-11`) ma restituisce una stringa vuota senza `is_error`: il modello non sa cosa è andato storto e riprova uguale. E il loop non ha un tetto: si ferma solo per un timeout esterno. **Mossa:** il tool restituisce un errore strutturato e utile (`is_error: true`, \"formato atteso YYYY-MM, es. 2026-11\"), la descrizione del parametro mostra un esempio, e il loop ha un numero massimo di iterazioni imposto dal tuo codice.\n\n## Caso 4: il log di streaming\n\nL'interfaccia mostra solo la prima parte della risposta. Il log:\n\n```text\nmessage_start\ncontent_block_start  index=0 (text)\ncontent_block_delta  ... \"Ecco gli eventi di domani:\"\ncontent_block_stop   index=0     <- il codice chiude qui la risposta\ncontent_block_start  index=1 (tool_use)\ncontent_block_delta  ...\ncontent_block_stop   index=1\nmessage_delta        stop_reason=\"tool_use\"\nmessage_stop\n```\n\n**Ragionamento.** Un messaggio può avere più blocchi; `content_block_stop` chiude un blocco, non il messaggio. L'evento finale è `message_stop`, e lo `stop_reason` arriva in `message_delta`: qui è `tool_use`, quindi il modello aspetta il risultato di un tool. **Mossa:** leggi lo stream fino a `message_stop`, controlla `stop_reason` e, se è `tool_use`, esegui il tool e continua. Gli helper dell'SDK (`get_final_message()`) evitano entrambi gli errori.\n\n> ⚠️ Negli artefatti il dettaglio decisivo è spesso piccolo: un campo a 0, un timestamp in prima riga, un `is_error` assente. Leggi tutto, riga per riga, prima delle opzioni.\n\n## Glossario d'esame\n\n| Termine inglese | Significato |\n|---|---|\n| error body | corpo JSON della risposta d'errore |\n| trace | registro passo-passo di un agente |\n| cache write / cache read | scrittura / lettura della cache dei prompt |\n| TTL (time to live) | durata di una voce in cache |\n| iteration cap | numero massimo di giri del loop |\n| terminal event | evento che chiude lo stream (`message_stop`) |\n",
+      "punti_chiave": [
+        "Error body: status ed `error.type` dicono se fare retry o correggere la request.",
+        "Usage: scritture in cache senza letture significano prefisso variabile o cache scaduta.",
+        "Trace: cerca `stop_reason`, `is_error` mancanti, tool call ripetute e assenza di un tetto di iterazioni.",
+        "Streaming: `content_block_stop` chiude un blocco, `message_stop` chiude il messaggio; `stop_reason` è in `message_delta`.",
+        "Prevedi la risposta dall'artefatto, poi cercala tra le opzioni."
+      ],
+      "quiz": [
+        {
+          "id": "m10-l3-q1",
+          "dominio": "d5",
+          "tipo": "singola",
+          "domanda": "Un servizio di supporto chiama l'API ogni pochi secondi con lo stesso system prompt di 7.000 token, segnato con `cache_control`. Ogni risposta mostra `cache_creation_input_tokens: 7050` e `cache_read_input_tokens: 0`. Il system prompt inizia con `Ticket #{ticket_id} - aperto il {data}`. Qual è la causa?",
+          "opzioni": [
+            "Le richieste sono troppo distanti tra loro e la cache da 5 minuti scade",
+            "La prima riga cambia per ogni ticket, quindi il prefisso non coincide mai",
+            "Il breakpoint deve stare nel primo messaggio utente, non nel system prompt",
+            "Il system prompt è sotto la lunghezza minima che la cache accetta"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "La cache è un prefix match: l'ID del ticket e la data in testa rendono ogni prefisso unico, quindi la cache viene scritta e mai letta. Le richieste arrivano ogni pochi secondi, quindi la scadenza dei 5 minuti non c'entra. Il breakpoint nel system prompt è un posizionamento corretto. Se il prompt fosse sotto la lunghezza minima non vedresti scritture in cache: `cache_creation_input_tokens` sarebbe 0."
+        },
+        {
+          "id": "m10-l3-q2",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Un job notturno riceve questo error body su circa il 3% delle richieste, sempre in fasce orarie diverse:\n\n```json\n{\"type\": \"error\", \"error\": {\"type\": \"overloaded_error\", \"message\": \"Overloaded\"}}\n```\n\nCon status HTTP 529. Qual è la gestione corretta?",
+          "opzioni": [
+            "Correggere la request, perché qualsiasi errore della serie 5xx indica parametri non validi",
+            "Fermare il job e aprire un ticket al supporto ogni volta che compare l'errore",
+            "Riprovare subito senza attesa, finché la richiesta non va a buon fine",
+            "Riprovare con backoff esponenziale e un tetto di tentativi, con un fallback se persiste"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Il 529 `overloaded_error` è transitorio: si riprova con backoff esponenziale e un numero massimo di tentativi, eventualmente passando a un altro modello se il problema dura. Un 5xx non indica una request sbagliata. Un ticket per ogni sovraccarico occasionale non ha senso. Riprovare subito e senza limite ricrea il sovraccarico e può non finire mai."
+        },
+        {
+          "id": "m10-l3-q3",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "La trace di un agente mostra 40 iterazioni in cui il modello chiama `search_docs` con la stessa query. Ogni risultato è `\"\"` con `is_error: false`. Il loop si interrompe solo quando il processo va in timeout. Quale coppia di correzioni affronta entrambe le cause?",
+          "opzioni": [
+            "Errore strutturato e utile dal tool, più un tetto di iterazioni imposto dal codice",
+            "Un modello più capace, più l'istruzione di non ripetere la stessa query due volte",
+            "Un timeout del processo più lungo, più un secondo tool di ricerca come riserva",
+            "Il retry automatico della ricerca nel tool, più la compaction della cronologia"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Le cause sono due: il tool nasconde l'errore (stringa vuota senza `is_error`), quindi il modello non sa come correggersi, e il loop non ha un tetto imposto dal tuo codice. Un modello più capace e un'istruzione restano probabilistici e non danno al modello l'informazione che manca. Un timeout più lungo allunga il problema e un secondo tool è la trappola *more-tools*. Il retry automatico ripete lo stesso fallimento, e la compaction non c'entra con la causa."
+        },
+        {
+          "id": "m10-l3-q4",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Un client di streaming mostra all'utente risposte che a volte si interrompono a metà frase senza alcun avviso. Il codice si ferma correttamente su `message_stop` ma non legge mai `message_delta`. Cosa manca?",
+          "opzioni": [
+            "Gestire l'evento `content_block_stop`, che segnala quando il messaggio è finito",
+            "Ridurre `max_tokens`, così le risposte sono più brevi e non vengono tagliate",
+            "Leggere `stop_reason` in `message_delta` e segnalare il troncamento se è `max_tokens`",
+            "Passare dalla Messages API in streaming alla Message Batches API"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Lo `stop_reason` arriva in `message_delta`: se è `max_tokens` la risposta è stata troncata e va segnalata o gestita (alzare il limite, dividere il compito). `content_block_stop` chiude un singolo blocco, non il messaggio. Ridurre `max_tokens` aumenterebbe i troncamenti. Il batch non serve a un utente che aspetta (trappola *batch-for-interactive*)."
+        }
+      ]
+    },
+    {
+      "id": "m10-l4",
+      "titolo": "Checklist pre-esame e prossimi passi",
+      "minuti": 25,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#pre-exam-checklist",
+      "corpo": "## A che punto sei davvero\n\nPrima di prenotare, o nell'ultima settimana, fai il punto con questa checklist. Spunta una voce solo se sapresti **spiegarla a un collega con un esempio**, non solo se la riconosci.\n\n### Agents and Workflows (d1)\n- Scelgo tra singola chiamata, workflow e agente e so applicare il test delle quattro domande (complessità, valore, fattibilità, costo dell'errore).\n- Scelgo tra loop custom sulla Messages API, Agent SDK e Managed Agents partendo dai vincoli dello scenario.\n- Sposto nei hook le azioni che devono succedere sempre e riconosco da una trace il pattern mancante (terminazione, isolamento, memoria, gestione del contesto, approvazione).\n\n### Applications and Integration (d2)\n- Controllo `stop_reason` prima di leggere il contenuto e conosco tutti i valori.\n- Conosco la sequenza degli eventi di streaming e so che `message_stop` è l'ultimo.\n- So quando usare realtime e quando batch, in entrambe le direzioni.\n- So cosa non deve mai arrivare al client (system prompt, chiavi) e fisso l'ID esatto del modello.\n- Da un error body so decidere tra retry, correzione e fallback, e so cosa ritenta già l'SDK.\n\n### Claude Code (d3)\n- Conosco la gerarchia dei `CLAUDE.md`, i file in `.claude/rules/`, gli scope delle settings, i permission mode e la modalità headless (`claude -p`).\n- Scelgo il meccanismo più leggero: rules, skill, slash command, subagent, hook, server MCP, plugin.\n\n### Eval, Testing, and Debugging (d4)\n- Progetto una eval con golden set e controlli sul comportamento, e calibro un LLM-as-judge contro etichette umane.\n- Nomino i failure mode e attribuisco un guasto al livello giusto (request, budget di token, output del modello, infrastruttura).\n\n### Model Selection and Optimization (d5)\n- So perché `temperature` 0 non è un piano per il determinismo sui modelli attuali.\n- Spiego adaptive thinking ed effort, e scelgo il tier sul vincolo che decide.\n- Piazzo breakpoint singoli, a strati e mobili e li verifico; abbino a ogni voce di costo la sua leva, con il cambio di tier per ultimo.\n\n### Prompt and Context Engineering (d6)\n- Distinguo pruning e compaction e so quando ripartire con una sessione nuova.\n- Rivedo un prompt contro una suite di regressione senza rompere i casi verdi.\n- Uso structured outputs più parsing difensivo e so che il prefill non c'è più.\n- Costruisco una richiesta grounded con citazioni e una via d'uscita \"non trovato\".\n\n### Security and Safety (d7)\n- Elenco i livelli di difesa contro la prompt injection e blocco un'azione distruttiva nel codice.\n- Tengo le chiavi lato server, separate per ambiente, ruotate e monitorate.\n\n### Tools and MCP (d8)\n- Progetto schema, descrizione, risposta, errori e approvazione di un tool.\n- Scelgo stdio o HTTP per un server MCP, e tra tool integrato, custom tool, skill e MCP.\n\n### Trasversale\n- Conosco le dieci trappole e le applico a ogni opzione delle multiple.\n- Ho fatto almeno due simulazioni a tempo e ho riletto ogni errore.\n\n> 💡 Ogni voce non spuntata ti rimanda a un modulo preciso: rifai la lezione e il suo quiz, non tutto il corso.\n\n## L'ultima settimana\n\n- **Giorni 7-4:** simulazione di questa app a tempo; per ogni errore scrivi in una riga il meccanismo che non avevi riconosciuto. Ripassa i moduli corrispondenti.\n- **Giorni 3-2:** domande di pratica in inglese (vedi sotto), per abituarti al lessico reale. Rifai i quiz di modulo dove sei sotto l'80%.\n- **Giorno 1:** solo flashcard e tabella delle trappole. Niente argomenti nuovi.\n\n## Prossimi passi\n\n1. **Pratica in inglese.** L'esame è in inglese, quindi allenati anche nella lingua d'esame. La guida su cui si basa questo corso ha 30 domande con spiegazioni: [practice questions CCDV-F](https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/practice-questions.md). Falle a tempo (circa 50 minuti) e confronta i risultati per dominio con quelli della simulazione.\n2. **Torna alle fonti.** Per i dubbi tecnici la fonte autorevole sono i docs ufficiali: [Claude Developer Platform](https://platform.claude.com/docs) per API, Agent SDK, Managed Agents e MCP, e [Claude Code](https://code.claude.com/docs) per settings, hook, skill e plugin.\n3. **Costruisci.** Il modo più solido per fissare i concetti è usarli nei tuoi progetti: verifica il caching dell'agente mail→calendario su `cache_read_input_tokens`, aggiungi un hook o una validazione in codice all'agente finanza, scrivi una piccola eval con un golden set.\n4. **Prenota.** La registrazione passa dall'Anthropic Partner Academy, accessibile a chi lavora in un'organizzazione della Claude Partner Network (con l'email aziendale); il pagamento avviene sul checkout di Pearson VUE.\n\n> 🔧 Oggi: fai la checklist in modo onesto e scrivi le tre voci più deboli. Sono il tuo piano per i prossimi tre giorni.\n\n## Glossario d'esame\n\n| Termine inglese | Significato |\n|---|---|\n| practice test | simulazione d'esame |\n| readiness | essere pronto all'esame |\n| weak domain | dominio debole |\n| score report | report del punteggio, con percentuali per dominio |\n| retake | ripetere l'esame |\n",
+      "punti_chiave": [
+        "Spunta una voce solo se sai spiegarla con un esempio.",
+        "Ogni voce debole rimanda a un modulo preciso: ripassa quello.",
+        "Ultima settimana: simulazione, analisi degli errori, pratica in inglese, poi solo flashcard.",
+        "Per i dubbi tecnici, la fonte autorevole sono i docs ufficiali."
+      ],
+      "quiz": [
+        {
+          "id": "m10-l4-q1",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Nella simulazione hai sbagliato 9 domande su 35. Qual è il modo più efficace di usare questo risultato nei giorni che restano?",
+          "opzioni": [
+            "Rifare subito la stessa simulazione finché non arrivi al 100%",
+            "Rileggere da capo tutti i moduli del corso, nello stesso ordine",
+            "Concentrarti solo sul dominio più pesante e ignorare gli altri",
+            "Scrivere per ogni errore il meccanismo non riconosciuto e ripassare quei moduli"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Analizzare ogni errore per meccanismo (stop_reason, prefisso della cache, trappola...) ti dice esattamente cosa ripassare. Rifare la stessa simulazione premia la memoria delle risposte, non la comprensione. Rileggere tutto il corso disperde il tempo. Ignorare gli altri domini è rischioso, perché nessuno supera il 20%."
+        },
+        {
+          "id": "m10-l4-q2",
+          "dominio": "d4",
+          "tipo": "singola",
+          "domanda": "Hai fatto due simulazioni: 85% la prima, 64% la seconda. Nella seconda gli errori sono quasi tutti in d4 Eval, Testing, and Debugging e in d6 Prompt and Context Engineering. Cosa ne deduci?",
+          "opzioni": [
+            "Che la seconda simulazione era difettosa e conviene ignorarla",
+            "Che la media dell'85% nasconde lacune vere in d4 e d6 da colmare",
+            "Che basta fare una terza simulazione e tenere il risultato migliore",
+            "Che sei pronto, perché la media delle due simulazioni è sopra il 72%"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Un punteggio complessivo può nascondere una fetta debole: è lo stesso principio delle eval per categoria. La seconda simulazione ha fatto emergere d4 e d6, che vanno ripassati. Ignorarla o tenere solo il risultato migliore scarta l'informazione più utile. La media sopra il 72% non dice nulla su come andrebbe un esame con più domande proprio su quei domini."
+        },
+        {
+          "id": "m10-l4-q3",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Mentre ripassi la checklist, un collega ti chiede dove mettere la regola \"ogni PR deve passare il linter prima del commit\" perché valga per tutto il team in Claude Code. Quale risposta spunteresti come corretta?",
+          "opzioni": [
+            "Un hook nelle settings di progetto versionate, che esegue il linter in modo deterministico",
+            "Una riga nel `~/.claude/CLAUDE.md` di ognuno, aggiunta durante l'onboarding",
+            "Una frase nel `CLAUDE.local.md` del repository, così è vicina al codice",
+            "Un messaggio fissato nel canale del team con il comando da lanciare a mano"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Deve succedere sempre e per tutti: è un hook (deterministico) nelle settings di progetto versionate (`.claude/settings.json`). Il `~/.claude/CLAUDE.md` è personale (trappola *personal-config*) ed è comunque un'istruzione, non un controllo. `CLAUDE.local.md` è personale e fuori dal versionamento. Un messaggio nel canale dipende dalla memoria delle persone."
+        }
+      ]
+    }
+  ],
+  "flashcard": [
+    {
+      "fronte": "Flagship-everywhere",
+      "retro": "Usare il modello di punta per tutto. Il tier si sceglie su difficoltà, volume e vincolo dichiarato, con le eval come prova."
+    },
+    {
+      "fronte": "Agent-by-default",
+      "retro": "Costruire un agente dove i passi sono noti. Se il percorso si può elencare: workflow o singola chiamata."
+    },
+    {
+      "fronte": "Prompt-guarantee",
+      "retro": "Affidare a un prompt una regola obbligatoria. Le garanzie vengono da permessi, validazione in codice e hook."
+    },
+    {
+      "fronte": "Cache-the-volatile",
+      "retro": "Contenuto variabile all'inizio del prefisso: la cache non viene mai letta. Prima lo stabile, breakpoint per frequenza di cambiamento."
+    },
+    {
+      "fronte": "Batch-for-interactive",
+      "retro": "Batch dietro un utente che aspetta (o realtime per lavori di massa notturni). Batch: -50%, risultati entro 24 ore."
+    },
+    {
+      "fronte": "Everything-through-MCP",
+      "retro": "Un server MCP per un'integrazione usata da una sola app. MCP conviene quando la capacità si riusa su più client e superfici."
+    },
+    {
+      "fronte": "More-tools / Retry-everything",
+      "retro": "Tool sbagliato: si corregge la descrizione, non si aggiungono tool. Retry solo su errori transitori (429, 5xx), mai su 400 o allucinazioni."
+    },
+    {
+      "fronte": "Shared-credential / Personal-config",
+      "retro": "Account condiviso: cancella confini tra utenti e audit. Standard di team: configurazione di progetto versionata, non file personali."
+    },
+    {
+      "fronte": "Strategia di tempo all'esame",
+      "retro": "Circa 1,5 minuti a domanda al primo passaggio, controlli a 30/60/90 minuti (domande 20/40/60), regola dei 3 minuti, 15 minuti per le domande segnate."
+    },
+    {
+      "fronte": "Quando cambiare una risposta",
+      "retro": "Solo se trovi un errore preciso (numero letto male, vincolo ignorato, fatto nuovo). Un semplice ripensamento non basta."
+    }
+  ],
+  "quiz_modulo": [
+    {
+      "id": "m10-qm-q1",
+      "dominio": "d1",
+      "tipo": "singola",
+      "domanda": "Un ufficio acquisti riceve ordini in PDF con un formato sempre uguale. Il processo è: estrarre 8 campi, controllarli contro l'anagrafica fornitori, registrarli nel gestionale. Serve un log di ogni passo per la revisione contabile. Un consulente propone un agente autonomo con accesso a tutti i sistemi. Cosa proponi tu?",
+      "opzioni": [
+        "Un agente con subagent separati per estrazione, controllo e registrazione",
+        "Un agente autonomo, ma con un system prompt che gli chiede di registrare ogni passo",
+        "Un workflow a passi fissi con estrazione via modello, controlli in codice e log per passo",
+        "Un'unica chiamata al modello che estrae, controlla e registra tutto insieme"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "I passi sono noti, il formato è fisso e serve tracciabilità: workflow (trappola *agent-by-default*). Una gerarchia di subagent aggiunge costo e passaggi di contesto a un compito stretto. L'agente con un prompt che \"chiede di registrare\" è due trappole insieme: autonomia inutile e *prompt-guarantee* sull'audit. Una sola chiamata non può fare i controlli sull'anagrafica né scrivere nel gestionale, e non lascia un log per passo."
+    },
+    {
+      "id": "m10-qm-q2",
+      "dominio": "d5",
+      "tipo": "singola",
+      "domanda": "Un chatbot per un e-commerce ha un vincolo esplicito: risposta entro 1 secondo al 95° percentile, su 3 milioni di richieste al giorno, per domande su spedizioni e resi. Le eval mostrano che la classe Haiku risponde correttamente al 96% e la classe Opus al 98%, ma Opus non rispetta il vincolo di latenza. Cosa scegli?",
+      "opzioni": [
+        "Haiku per il traffico, con escalation dei casi difficili verso un tier superiore",
+        "Opus per tutto, perché due punti di accuratezza valgono più della latenza",
+        "Opus con effort basso, senza verificare con una eval se rispetta il vincolo",
+        "Sonnet per tutto, perché è il default di produzione indipendentemente dai vincoli"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "Il vincolo decisivo è la latenza, e Haiku la rispetta con buona accuratezza; l'escalation dei casi difficili recupera il margine dove serve (routing). Opus per tutto viola il vincolo dichiarato (*flagship-everywhere*). Abbassare l'effort a Opus \"senza verificare\" è una scommessa, non una decisione basata sulle eval. Sonnet come default va bene come punto di partenza, ma non scavalca un vincolo esplicito e dati già misurati."
+    },
+    {
+      "id": "m10-qm-q3",
+      "dominio": "d5",
+      "tipo": "singola",
+      "domanda": "Una request ha questo ordine: tools (stabili), system con le regole aziendali (stabili, `cache_control` qui), poi un secondo blocco system con il catalogo prodotti, aggiornato tre volte al giorno, poi la domanda dell'utente. `cache_read_input_tokens` copre solo tools e regole. Come ottieni anche la cache del catalogo?",
+      "opzioni": [
+        "Spostare il catalogo prima dei tools, così diventa la parte più stabile del prefisso",
+        "Aggiungere un secondo breakpoint alla fine del catalogo, prima della domanda dell'utente",
+        "Mettere il breakpoint dopo la domanda dell'utente, così tutto il prompt va in cache",
+        "Togliere il primo breakpoint e lasciarne uno solo alla fine del system prompt"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Breakpoint a strati, uno per ogni frequenza di cambiamento: il primo dopo le regole (mai cambiano), il secondo dopo il catalogo (cambia tre volte al giorno). Spostare il catalogo prima dei tools non è possibile (il rendering è sempre tools → system → messages), e metterebbe comunque la parte più variabile in testa. Un breakpoint dopo la domanda rende ogni prefisso unico (*cache-the-volatile*). Lasciare un solo breakpoint finale fa perdere la cache di tools e regole ogni volta che il catalogo cambia."
+    },
+    {
+      "id": "m10-qm-q4",
+      "dominio": "d2",
+      "tipo": "singola",
+      "domanda": "Un'app per commercialisti genera una bozza di parere fiscale mentre il professionista aspetta davanti allo schermo. Un ingegnere propone la Message Batches API \"per risparmiare il 50%\". Cosa rispondi?",
+      "opzioni": [
+        "Va bene, a patto di controllare lo stato del batch ogni pochi secondi",
+        "Va bene, perché il batch restituisce i risultati sempre entro pochi minuti",
+        "Va bene solo se si richiede il risultato in streaming dal batch",
+        "No: c'è una persona che aspetta, quindi realtime con streaming"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "Trappola *batch-for-interactive*: il batch è asincrono e garantisce i risultati entro 24 ore, non entro minuti, quindi non va bene dietro un utente che aspetta. Controllare spesso lo stato non accorcia l'elaborazione. Il batch non supporta lo streaming dei risultati. Qui serve la Messages API in realtime con streaming, che migliora anche la latenza percepita."
+    },
+    {
+      "id": "m10-qm-q5",
+      "dominio": "d8",
+      "tipo": "singola",
+      "domanda": "Un team ha un solo agente interno che deve leggere i dati dal loro sistema di ticketing. Nessun'altra applicazione o superficie ne ha bisogno. Un collega propone di costruire, distribuire e mantenere un server MCP remoto con autenticazione OAuth. Cosa consigli?",
+      "opzioni": [
+        "Il server MCP remoto, perché è il modo standard per collegare qualsiasi sistema",
+        "Un custom tool definito nell'applicazione dell'agente, che chiama direttamente il sistema",
+        "Uno skill con le istruzioni per interrogare il sistema di ticketing a parole",
+        "Un server MCP locale via stdio, così si evita l'autenticazione"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Trappola *everything-through-MCP*: un'integrazione usata da una sola applicazione è un custom tool. Il server MCP remoto ha senso quando la stessa capacità va riusata su più client e superfici; qui aggiunge un servizio da gestire senza benefici. Uno skill cambia ciò che il modello sa, non ciò che può fare: non può leggere dati da un sistema da solo. Lo stdio resta un server MCP in più da gestire, e la motivazione \"evitare l'autenticazione\" è sbagliata in partenza."
+    },
+    {
+      "id": "m10-qm-q6",
+      "dominio": "d7",
+      "tipo": "singola",
+      "domanda": "Un assistente interno risponde a domande sui dati HR. Per semplicità usa un unico account di servizio con accesso in lettura a tutti i dati di tutti i dipendenti, e il system prompt dice \"Mostra a ogni utente solo i propri dati\". Qual è il problema principale?",
+      "opzioni": [
+        "L'account di servizio dovrebbe avere anche permessi di scrittura, per completezza",
+        "Il system prompt dovrebbe essere più lungo e dettagliato sui casi limite",
+        "Una credenziale condivisa cancella i confini tra utenti e affida la privacy a un prompt",
+        "Il modello andrebbe sostituito con uno più capace di seguire le istruzioni"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "Due trappole insieme: *shared-credential* (un account con accesso a tutto cancella i confini tra utenti e la tracciabilità) e *prompt-guarantee* (la separazione dei dati affidata a una frase). L'agente deve agire con i permessi dell'utente che lo usa. Dare anche la scrittura peggiora le cose. Un prompt più lungo o un modello più capace restano probabilistici: con un input ben costruito l'utente può comunque ottenere dati altrui."
+    },
+    {
+      "id": "m10-qm-q7",
+      "dominio": "d3",
+      "tipo": "singola",
+      "domanda": "Una tech lead vuole che tutti gli sviluppatori del repository, e anche la pipeline di CI che esegue Claude Code in headless, usino le stesse convenzioni di test e lo stesso server MCP interno. Lei ha scritto tutto nel suo `~/.claude/CLAUDE.md` e nelle sue settings utente. Cosa non funziona?",
+      "opzioni": [
+        "Le settings utente vengono ignorate in modalità headless, ma il resto è corretto",
+        "Funziona, purché ogni sviluppatore copi a mano i file nella propria home",
+        "La CI legge solo `CLAUDE.local.md`, quindi le convenzioni vanno spostate lì",
+        "È configurazione personale: va nel `CLAUDE.md` e nelle settings di progetto versionate"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "Trappola *personal-config*: i file utente arrivano solo a quella persona, non ai colleghi né alla CI, che usa la configurazione versionata del repository. Le convenzioni vanno nel `CLAUDE.md` di progetto (o in `.claude/rules/`) e il server MCP nella configurazione di progetto, con i segreti nelle variabili d'ambiente. Copiare a mano dipende dalla disciplina di ognuno. `CLAUDE.local.md` è personale e non versionato. L'idea che le settings utente siano \"ignorate in headless\" non spiega il problema dei colleghi."
+    },
+    {
+      "id": "m10-qm-q8",
+      "dominio": "d4",
+      "tipo": "singola",
+      "domanda": "Un estrattore di dati da fatture a volte inventa il numero di partita IVA quando nel documento non c'è. Il team ha aggiunto un retry automatico: se la validazione del formato fallisce, si rifà la stessa richiesta fino a 5 volte. Gli errori calano ma le partite IVA inventate con formato valido restano. Cosa va fatto?",
+      "opzioni": [
+        "Aumentare i retry a 10, perché la tendenza mostra che i retry riducono gli errori",
+        "Permettere esplicitamente di restituire null se il dato manca e misurarlo con una eval",
+        "Passare a un modello più grande e mantenere i 5 retry come rete di sicurezza",
+        "Usare `temperature` 0 per rendere l'estrazione deterministica e stabile"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Trappola *retry-everything*: un retry intorno a un'allucinazione produce un'altra allucinazione, a volte con formato valido. La causa è che il modello non ha il permesso di dire \"non c'è\": va dato (campo nullable o null esplicito) e verificato con una eval sui documenti senza partita IVA. Più retry nascondono meglio il sintomo. Un modello più grande cambia il tier senza toccare la causa, e i 5 retry restano un retry intorno a un'allucinazione. `temperature` 0 non garantisce il determinismo e i modelli più recenti rifiutano proprio quel parametro."
+    },
+    {
+      "id": "m10-qm-q9",
+      "dominio": "d6",
+      "tipo": "multipla",
+      "domanda": "Rivedi questa proposta per un assistente legale in chat: (a) system prompt che inizia con `Utente: {email} | Sessione: {uuid}`, (b) poi 12.000 token di normativa stabile, (c) breakpoint di cache alla fine della normativa, (d) Message Batches API per rispondere ai messaggi in chat, (e) structured outputs per le schede riassuntive. Quali due elementi sono trappole da correggere? Scegli 2 risposte.",
+      "opzioni": [
+        "La normativa stabile di 12.000 token messa nel system prompt",
+        "Email e ID sessione in testa al prompt, prima della normativa",
+        "Il breakpoint di cache posto alla fine della normativa",
+        "La Message Batches API usata per rispondere in chat",
+        "Gli structured outputs per produrre le schede riassuntive"
+      ],
+      "corrette": [
+        1,
+        3
+      ],
+      "spiegazione": "Email e ID sessione in testa rendono ogni prefisso unico, quindi la normativa non viene mai letta dalla cache (*cache-the-volatile*): vanno spostati dopo il breakpoint. Il batch per la chat è *batch-for-interactive*: l'utente aspetta e il batch dà risultati entro 24 ore. La normativa stabile nel system prompt è proprio il contenuto giusto da mettere in cache, e il breakpoint alla sua fine è nel punto corretto. Gli structured outputs sono lo strumento giusto per un formato fisso."
+    },
+    {
+      "id": "m10-qm-q10",
+      "dominio": "d8",
+      "tipo": "multipla",
+      "domanda": "Un agente di prenotazione sale riunioni passa spesso al tool `book_room` il nome della sala (\"Sala Blu\") invece dell'ID (`RM-204`), e quando la prenotazione fallisce il codice scarta l'errore e prosegue. Quali due correzioni affrontano le cause? Scegli 2 risposte.",
+      "opzioni": [
+        "Descrizione e schema del parametro con il formato dell'ID e un esempio, con `strict: true`",
+        "Un secondo tool `book_room_by_name` affiancato a quello esistente",
+        "Forzare la chiamata a `book_room` con `tool_choice` impostato su quel tool",
+        "Restituire un `tool_result` con `is_error: true` e un messaggio che spiega il formato atteso",
+        "Un retry automatico della prenotazione con lo stesso input fino al successo"
+      ],
+      "corrette": [
+        0,
+        3
+      ],
+      "spiegazione": "Le cause sono due: una descrizione che non spiega il formato del parametro e un errore che il modello non vede mai. Descrizione e schema con esempio (più `strict: true`) correggono l'input, e un `tool_result` con `is_error: true` e un messaggio utile permette al modello di correggersi. Un secondo tool simile è *more-tools*. Forzare il tool non corregge l'argomento sbagliato, e i modelli più recenti rifiutano il `tool_choice` forzato. Ripetere lo stesso input è *retry-everything*: fallisce identico."
+    }
+  ]
+}

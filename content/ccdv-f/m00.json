@@ -1,0 +1,113 @@
+{
+  "id": "m00",
+  "numero": 0,
+  "titolo": "Come funziona l'esame",
+  "domini": [
+    "d1",
+    "d2",
+    "d3",
+    "d4",
+    "d5",
+    "d6",
+    "d7",
+    "d8"
+  ],
+  "intro": "In questo modulo impari com'è fatto l'esame CCDV-F: numero di domande, tempo, punteggio e il peso degli 8 domini. Ti serve per pianificare lo studio: nessun dominio supera il 20%, quindi conta coprire tutto in modo uniforme.",
+  "lezioni": [
+    {
+      "id": "m00-l1",
+      "titolo": "Formato, domini e metodo di studio",
+      "minuti": 25,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#exam-format",
+      "corpo": "## Perché partire dal formato\n\nPrima di studiare `stop_reason`, prompt caching o hook, ti conviene sapere **come verrai misurato**. Il formato dell'esame cambia il modo in cui leggi ogni domanda: quanto tempo puoi spenderci, quante risposte devi scegliere, quali argomenti pesano di più. Questa lezione è la mappa del percorso: la rileggerai anche il giorno prima dell'esame.\n\n## Il formato in numeri\n\nDal 7 dicembre 2026 CCDV-F (Claude Certified Developer - Foundations) segue il nuovo blueprint. Ecco i numeri che devi sapere a memoria:\n\n| Voce | Valore |\n|---|---|\n| Domande | 70, di cui 60 valutate e 10 di prova (*unscored*) |\n| Tempo | 120 minuti per rispondere (circa 135 di seduta in tutto) |\n| Punteggio | scala da 100 a 1000, si passa con **720** |\n| Tipo di domande | a scenario; ogni domanda dice quante risposte scegliere |\n| Multiple | nessun credito parziale |\n| Erogazione | Pearson VUE, online (OnVUE) o in un test center |\n| Lingua | inglese o giapponese, scelta quando prenoti |\n\nTre conseguenze pratiche:\n\n1. **Le 10 domande di prova non si riconoscono.** Sono mescolate alle altre e identiche nell'aspetto. Quindi non ha senso cercare di indovinare quali \"non contano\": tratta ogni domanda come valutata.\n2. **Il ritmo è circa 1,7 minuti a domanda** (120 / 70). Non è poco, ma molte domande contengono codice, un error body o dati di `usage` (il conteggio dei token restituito dall'API): leggerli richiede tempo. Nella lezione sulla strategia d'esame del modulo 10 vedrai come gestirlo.\n3. **Una multipla vale tutto o niente.** Se la domanda dice *Select TWO* e tu ne indovini una sola, quella domanda vale zero. Ogni opzione va valutata singolarmente, come un vero/falso.\n\nIl report finale ti dà anche la percentuale di risposte corrette per dominio: utile se dovessi ripetere l'esame, perché ti dice esattamente dove tornare.\n\n> ⚠️ Una multipla con una risposta giusta e una sbagliata non vale \"mezzo punto\": vale zero. All'esame, se un'opzione ti sembra \"quasi giusta\", è proprio quella che devi esaminare con più sospetto.\n\n## Gli 8 domini e i loro pesi\n\nL'esame è diviso in otto domini. Il peso indica la quota delle 60 domande valutate (il numero è approssimativo):\n\n| Dominio | Peso | ~Domande valutate | Di cosa parla |\n|---|---|---|---|\n| d1 Agents and Workflows | 17% | ~10 | workflow o agente, runtime, Agent SDK e hook, diagnosi di agenti |\n| d2 Applications and Integration | 20% | ~12 | Messages API, streaming, batch, configurazione, gestione errori |\n| d3 Claude Code | 8% | ~5 | sessioni, CLAUDE.md, settings, permission modes, estensioni |\n| d4 Eval, Testing, and Debugging | 10% | ~6 | golden set, LLM-as-judge, diagnosi dei failure mode |\n| d5 Model Selection and Optimization | 12% | ~7 | tier dei modelli, effort, caching, analisi dei costi |\n| d6 Prompt and Context Engineering | 15% | ~9 | contesto lungo, revisione dei prompt, structured output, grounding |\n| d7 Security and Safety | 8% | ~5 | prompt injection, guardrail deterministici, chiavi API |\n| d8 Tools and MCP | 10% | ~6 | design dei tool, server MCP, scelta del meccanismo |\n\nNota la forma della distribuzione: **nessun dominio supera il 20%**. Questo significa che non puoi \"compensare\" un dominio debole diventando fortissimo in un altro. Una preparazione uniforme rende più di una preparazione profonda ma stretta. I tre domini più pesanti (d2, d1, d6) valgono insieme più della metà dell'esame: lì ogni lacuna costa cara.\n\n> 💡 I domini \"piccoli\" (d3 e d7, 8% ciascuno) sono spesso i più veloci da chiudere: regole chiare, poche eccezioni. Non saltarli: 5 domande valutate sono comunque tante.\n\n## Come sono fatte le domande\n\nQuasi ogni domanda è uno **scenario**: un team, un sistema, un problema. Spesso c'è un artefatto da leggere: un pezzo di request, un error body JSON, una trace di un agente, i campi `usage`. Ti viene chiesto di scegliere la modifica che **corregge la causa**, non quella che nasconde il sintomo. I distrattori sono plausibili e tendono a ricadere in dieci \"trappole\" ricorrenti (le vedrai in dettaglio nel modulo 10): per esempio usare il modello più potente ovunque, o affidare a una frase nel prompt una regola che deve valere sempre.\n\n## Come usare questa app\n\nIl percorso è costruito per **una lezione da circa 30 minuti al giorno**:\n\n- **Lezione** (15-20 minuti): leggi il corpo, poi rileggi i punti chiave. Alla fine trovi sempre un piccolo glossario inglese-italiano: l'esame è in inglese, quindi i termini vanno riconosciuti al volo.\n- **Quiz di lezione** (5-10 minuti): 3-4 domande in stile esame. Leggi sempre la spiegazione, anche quando rispondi giusto: spiega perché ogni distrattore è sbagliato, ed è lì che impari a riconoscere le trappole.\n- **Quiz di modulo**: 8-10 domande che mescolano le lezioni di un modulo, con almeno due multiple. Fallo quando hai finito tutte le lezioni del modulo, idealmente il giorno dopo.\n- **Flashcard**: ripasso rapido di termini e regole. Ottime per i ritagli di tempo e per la sera prima dell'esame.\n- **Simulazione finale**: 35 domande in 60 minuti, distribuite sui domini con gli stessi pesi dell'esame, soglia 72%. Falla dopo il modulo 10, in condizioni realistiche: niente pause, niente documentazione aperta.\n\n> 🔧 Oggi: segnati la data in cui vuoi sostenere l'esame e conta i giorni. Conta anche le lezioni dei moduli da 1 a 10: una al giorno, più qualche giorno per quiz di modulo, ripasso e simulazione, e sai subito se la data è realistica.\n\n## Glossario d'esame\n\n| Termine inglese | Significato |\n|---|---|\n| scored / unscored item | domanda valutata / di prova, non conteggiata |\n| scaled score | punteggio scalato (100-1000) |\n| passing score | soglia per passare (720) |\n| Select TWO | scegli due risposte |\n| partial credit | credito parziale (qui assente) |\n| stem | il testo della domanda, scenario incluso |\n| distractor | opzione sbagliata ma plausibile |\n",
+      "punti_chiave": [
+        "70 domande in 120 minuti: 60 valutate e 10 di prova non riconoscibili.",
+        "Si passa con 720 su una scala da 100 a 1000.",
+        "Le multiple non danno credito parziale: valuta ogni opzione da sola.",
+        "8 domini, nessuno sopra il 20%: d2 20%, d1 17%, d6 15%, d5 12%, d4 10%, d8 10%, d3 8%, d7 8%.",
+        "Ritmo: una lezione da 30 minuti al giorno, quiz, flashcard e simulazione finale."
+      ],
+      "quiz": [
+        {
+          "id": "m00-l1-q1",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Durante una simulazione un collega ti dice: \"Delle 70 domande, 10 non contano. Se una domanda mi sembra strana o troppo difficile, è probabilmente una di quelle: la salto e risparmio tempo\". Come valuti questa strategia?",
+          "opzioni": [
+            "Corretta: le domande di prova sono più difficili della media, quindi conviene lasciarle per ultime",
+            "Corretta solo per le multiple, perché le domande di prova sono sempre a risposta multipla",
+            "Sbagliata: le 10 domande di prova non si distinguono dalle altre, quindi vanno trattate tutte come valutate",
+            "Sbagliata: le domande di prova contano comunque per metà del loro valore nel punteggio finale"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Le 10 domande *unscored* sono mescolate alle altre e non sono riconoscibili, quindi va trattata ogni domanda come valutata. Le risposte che parlano di domande di prova \"più difficili\" o \"sempre multiple\" inventano un criterio per riconoscerle che non esiste. Anche l'idea che contino \"per metà\" è falsa: non contano per niente, ma questo non cambia la strategia, perché non sai quali siano."
+        },
+        {
+          "id": "m00-l1-q2",
+          "dominio": "d1",
+          "tipo": "singola",
+          "domanda": "Una domanda d'esame dice \"Select TWO\". Scegli un'opzione corretta e una sbagliata. Che cosa ottieni per quella domanda?",
+          "opzioni": [
+            "Metà del punteggio, perché una delle due risposte scelte è corretta",
+            "Zero: le domande multiple non danno credito parziale",
+            "Il punteggio pieno, se l'opzione corretta è quella più importante",
+            "Una penalità negativa che abbassa il punteggio delle altre domande"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Sulle multiple non c'è credito parziale: o scegli esattamente le due risposte giuste o la domanda vale zero. Non esiste il mezzo punto né un'opzione \"più importante\" che salva la domanda. Non c'è nemmeno una penalità che si estende ad altre domande: una risposta sbagliata semplicemente non dà punti."
+        },
+        {
+          "id": "m00-l1-q3",
+          "dominio": "d2",
+          "tipo": "singola",
+          "domanda": "Mancano tre settimane all'esame. La tua simulazione dice: Applications and Integration 55%, Claude Code 50%, tutti gli altri domini sopra l'80%. Hai tempo per un solo blocco di studio intensivo. Da dove parti e perché?",
+          "opzioni": [
+            "Da Claude Code, perché un dominio dell'8% si chiude in fretta e alza molto la media",
+            "Dai domini già sopra l'80%, per portarli al 100% e compensare quelli deboli",
+            "Da nessuno in particolare: con domini sotto il 20% conviene solo ripetere le simulazioni",
+            "Da Applications and Integration, che pesa il 20% (~12 domande valutate) ed è il più debole"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Applications and Integration è il dominio più pesante (20%, circa 12 domande valutate) e ha il punteggio più basso: lì c'è il guadagno maggiore. Claude Code va recuperato, ma pesa l'8%, circa 5 domande, quindi non \"alza molto la media\". Spingere i domini già sopra l'80% rende poco, perché la parte da guadagnare è piccola. Ripetere solo le simulazioni misura le lacune ma non le chiude."
+        }
+      ]
+    }
+  ],
+  "flashcard": [
+    {
+      "fronte": "Quante domande ha CCDV-F e quante sono valutate?",
+      "retro": "70 domande: 60 valutate e 10 di prova non riconoscibili. Trattale tutte come valutate."
+    },
+    {
+      "fronte": "Tempo e ritmo dell'esame",
+      "retro": "120 minuti per 70 domande: circa 1,7 minuti a domanda."
+    },
+    {
+      "fronte": "Soglia per superare CCDV-F",
+      "retro": "720 su una scala da 100 a 1000."
+    },
+    {
+      "fronte": "Credito parziale sulle multiple?",
+      "retro": "No. Una Select TWO con una sola risposta giusta vale zero."
+    },
+    {
+      "fronte": "I tre domini più pesanti",
+      "retro": "d2 Applications and Integration (20%), d1 Agents and Workflows (17%), d6 Prompt and Context Engineering (15%)."
+    },
+    {
+      "fronte": "I due domini più leggeri",
+      "retro": "d3 Claude Code e d7 Security and Safety, 8% ciascuno (circa 5 domande valutate)."
+    },
+    {
+      "fronte": "Perché studiare in modo uniforme?",
+      "retro": "Nessun dominio supera il 20%: non puoi compensare un dominio debole eccellendo in uno solo."
+    }
+  ],
+  "quiz_modulo": []
+}

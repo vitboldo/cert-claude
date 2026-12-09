@@ -1,0 +1,26 @@
+{
+  "corsi": [
+    {
+      "id": "ccdv-f",
+      "codice": "CCDV-F",
+      "nome": "Claude Certified Developer – Foundations",
+      "attivo": true,
+      "data_esame": "2027-01-16",
+      "moduli": ["m00","m01","m02","m03","m04","m05","m06","m07","m08","m09","m10"],
+      "simulazione": "simulazione",
+      "domini": {
+        "d1": ["Agents and Workflows", 17],
+        "d2": ["Applications and Integration", 20],
+        "d3": ["Claude Code", 8],
+        "d4": ["Eval, Testing, and Debugging", 10],
+        "d5": ["Model Selection and Optimization", 12],
+        "d6": ["Prompt and Context Engineering", 15],
+        "d7": ["Security and Safety", 8],
+        "d8": ["Tools and MCP", 10]
+      }
+    },
+    { "id": "cca-f", "codice": "CCA-F", "nome": "Claude Certified Architect – Foundations", "attivo": false },
+    { "id": "ccdv-p", "codice": "CCDV-P", "nome": "Claude Certified Developer – Professional", "attivo": false },
+    { "id": "ccar-p", "codice": "CCAR-P", "nome": "Claude Certified Architect – Professional", "attivo": false }
+  ]
+}

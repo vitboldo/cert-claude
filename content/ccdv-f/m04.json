@@ -1,0 +1,439 @@
+{
+  "id": "m04",
+  "numero": 4,
+  "titolo": "Claude Code",
+  "domini": [
+    "d3"
+  ],
+  "intro": "Impari a decidere dove vive ogni pezzo di configurazione di Claude Code (CLAUDE.md, rules, settings, permessi) e quale estensione scegliere tra skill, hook, subagent, MCP e plugin. Il dominio Claude Code pesa l'8% dell'esame (circa 5 domande) e premia chi distingue la configurazione personale da quella di team.",
+  "lezioni": [
+    {
+      "id": "m04-l1",
+      "titolo": "Sessioni, CLAUDE.md e rules file",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#31-operating-it",
+      "corpo": "## Perché questo modulo\nClaude Code lo usi ogni giorno, quindi il rischio non è non conoscerlo: è dare per scontato *dove* vive una certa configurazione. All'esame il dominio pesa l'8% (circa 5 domande) e quasi tutte le domande girano attorno a una sola idea: **chi deve ricevere quel comportamento, e quindi in quale file va messo**.\n\n## Le superfici\nClaude Code gira nel terminale (CLI), nell'app desktop, nelle estensioni per IDE (VS Code e JetBrains), sul web e da mobile. Il motore è lo stesso: cambiano l'interfaccia e, per le sessioni cloud, la macchina su cui il lavoro avviene. Per l'esame ti basta sapere che i concetti (CLAUDE.md, settings, permessi, estensioni) valgono su tutte le superfici, con l'eccezione che una sessione cloud lavora su un clone fresco del repository e quindi vede solo ciò che è committato o configurato lato server.\n\n## Gestire le sessioni\nUna **session** (sessione) è una conversazione con la sua storia e il suo contesto. I comandi da conoscere:\n\n| Comando | Cosa fa | Quando usarlo |\n|---|---|---|\n| `claude --continue` | Riprende la sessione più recente | Hai chiuso il terminale ieri sera e vuoi ripartire da lì |\n| `claude --resume` | Ti fa scegliere quale sessione riprendere (o accetta un ID) | Lavori su più task in parallelo |\n| `/clear` | Azzera la conversazione | Cambi completamente argomento |\n| `/compact` | Riassume la sessione per liberare contesto | Sessione lunga, stesso task |\n\nEsempio concreto: stai sistemando il parser delle date del tuo agente mail→calendario e la sessione è diventata lunghissima per via dei log incollati. Se vuoi continuare *lo stesso* lavoro usi `/compact`; se ora passi all'agente finanza, `/clear` è più pulito, perché il contesto vecchio non ti serve e confonderebbe il modello.\n\n## La gerarchia di CLAUDE.md\n**CLAUDE.md** è un file Markdown di istruzioni che Claude Code carica all'inizio di ogni sessione. Esistono quattro livelli, dal più ampio al più specifico:\n\n| Livello | Dove | Chi lo riceve |\n|---|---|---|\n| Managed policy | Percorso di sistema gestito dall'IT (es. `/Library/Application Support/ClaudeCode/CLAUDE.md` su macOS) | Tutti gli utenti dell'organizzazione |\n| User | `~/.claude/CLAUDE.md` | Solo tu, in tutti i progetti |\n| Project | `./CLAUDE.md` (o `./.claude/CLAUDE.md`), committato | Tutto il team |\n| Local | `./CLAUDE.local.md`, da tenere fuori da git | Solo tu, solo in questo progetto |\n\nIl punto che l'esame ama: **i file non si sovrascrivono, si concatenano**. Tutto ciò che viene trovato finisce nel contesto; i file più vicini alla cartella di lavoro vengono letti dopo, e dentro una stessa cartella `CLAUDE.local.md` viene dopo `CLAUDE.md`. Se due istruzioni si contraddicono, non c'è una regola di precedenza che ti salva: Claude potrebbe seguire l'una o l'altra. Per questo conviene tenerle coerenti.\n\nI CLAUDE.md delle **sottocartelle** non vengono caricati all'avvio: entrano in gioco quando Claude legge o modifica un file in quella sottocartella. Comodo in un monorepo: `backend/CLAUDE.md` pesa sul contesto solo quando lavori sul backend.\n\nCon la sintassi `@percorso/file` un CLAUDE.md può **importare** altri file (per esempio `@docs/convenzioni.md`). Attenzione: l'import serve a organizzare, non a risparmiare contesto, perché il file importato viene caricato comunque.\n\n> 💡 Il comando `/init` genera un primo CLAUDE.md analizzando il repository (comandi di build, test, convenzioni). `/memory` ti permette di aprire e modificare i file di memoria.\n\n## Rules file: istruzioni per argomento e per percorso\nQuando il CLAUDE.md cresce troppo, lo spezzi in **rules file**: file Markdown in `.claude/rules/`, uno per argomento (`testing.md`, `api.md`). La parte interessante è il campo `paths` nel frontmatter YAML: una regola con `paths` viene caricata solo quando Claude lavora su file che corrispondono al pattern.\n\n```markdown\n---\npaths:\n  - \"src/calendar/**/*.py\"\n---\n- Ogni data va convertita in ISO 8601 con fuso Europe/Rome.\n- Non chiamare mai l'API Google Calendar senza dry_run nei test.\n```\n\nQuesta regola costa zero token finché Claude non tocca un file sotto `src/calendar/`. È lo strumento giusto per una convenzione che vale solo per una parte del codice.\n\n> ⚠️ Trappola d'esame: \"metti la convenzione del team nel tuo `~/.claude/CLAUDE.md`\". È la *personal-config trap*: quel file lo vedi solo tu. Una convenzione di team va nel CLAUDE.md di progetto o in un rules file committato.\n\n> 🔧 Prova pratica: nel repo dell'agente mail→calendario crea `.claude/rules/calendar.md` con un `paths` come sopra, poi chiedi a Claude di modificare un file fuori da quella cartella e uno dentro. Con `/memory` puoi vedere quali file di istruzioni sono attivi.\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| Surface | Il punto da cui usi Claude Code: CLI, desktop, IDE, web, mobile |\n| Session | Una conversazione con la sua storia; si riprende con `--continue`/`--resume` |\n| Compact | Riassunto della sessione per liberare contesto |\n| CLAUDE.md hierarchy | I quattro livelli managed, user, project, local, concatenati |\n| Managed policy | Configurazione imposta dall'organizzazione |\n| Rules file | File in `.claude/rules/` per un argomento, opzionalmente legato a `paths` |\n| Import (`@path`) | Inclusione di un altro file dentro un CLAUDE.md |",
+      "punti_chiave": [
+        "`--continue` riprende l'ultima sessione, `--resume` ne sceglie una; `/compact` riassume, `/clear` azzera.",
+        "CLAUDE.md ha quattro livelli: managed, user, project, local. Si concatenano, non si sovrascrivono.",
+        "I CLAUDE.md delle sottocartelle si caricano quando Claude lavora lì.",
+        "I rules file in `.claude/rules/` con `paths` si caricano solo per i file corrispondenti.",
+        "Le convenzioni di team vanno nella configurazione di progetto committata."
+      ],
+      "quiz": [
+        {
+          "id": "m04-l1-q1",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Nel monorepo del tuo team ci sono `CLAUDE.md` nella radice e `api/CLAUDE.md`. Lanci Claude Code dalla radice e gli chiedi di modificare `api/routes.py`. Cosa succede alle istruzioni di `api/CLAUDE.md`?",
+          "opzioni": [
+            "Vengono ignorate perché la sessione è partita dalla radice del repository",
+            "Vengono caricate quando Claude lavora su un file in `api/` e si aggiungono a quelle della radice",
+            "Sostituiscono completamente il CLAUDE.md della radice per tutta la sessione",
+            "Vengono caricate solo se sono importate con `@api/CLAUDE.md` dal file radice"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "I CLAUDE.md delle sottocartelle si caricano su richiesta, quando Claude legge o modifica file lì dentro, e si concatenano al resto. Non vengono ignorati, non sostituiscono nulla (i file non si sovrascrivono) e non serve un import esplicito."
+        },
+        {
+          "id": "m04-l1-q2",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Vuoi annotare l'URL del tuo ambiente sandbox personale per il progetto, senza che finisca nel repository e senza che valga negli altri progetti. Dove lo scrivi?",
+          "opzioni": [
+            "In `~/.claude/CLAUDE.md`",
+            "Nel `CLAUDE.md` di progetto, in una sezione commentata",
+            "In `CLAUDE.local.md` nella radice del progetto, escluso da git",
+            "In un rules file in `.claude/rules/` con `paths` sul tuo nome utente"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "`CLAUDE.local.md` è il livello personale e specifico del progetto, da tenere fuori da git. Il file utente varrebbe in tutti i progetti; il CLAUDE.md di progetto è condiviso col team; `paths` filtra per file, non per persona."
+        },
+        {
+          "id": "m04-l1-q3",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Il CLAUDE.md di progetto è arrivato a 600 righe, ma metà riguarda solo il modulo `billing/`. Qual è la mossa migliore per ridurre il contesto caricato nelle sessioni che non toccano la fatturazione?",
+          "opzioni": [
+            "Spostare quella parte in un file separato e importarlo con `@docs/billing.md`",
+            "Spostarla in `~/.claude/CLAUDE.md` di ciascun collega",
+            "Lanciare `/compact` all'inizio di ogni sessione",
+            "Spostarla in un rules file con `paths` che punta a `billing/**`"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Un rules file con `paths` si carica solo quando Claude lavora su file corrispondenti. Un import carica comunque il file, quindi non riduce il contesto; il file utente rompe la condivisione col team; `/compact` riassume la conversazione, non elimina le istruzioni caricate."
+        },
+        {
+          "id": "m04-l1-q4",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Hai lavorato due ore su un bug del parser delle date e la sessione è piena di log. Vuoi continuare sullo stesso bug con più spazio nel contesto. Cosa usi?",
+          "opzioni": [
+            "`/compact`, che riassume la sessione mantenendo il filo del lavoro",
+            "`/clear`, che azzera la conversazione e riparte da zero",
+            "`claude --resume`, che riapre la sessione con tutto il contesto originale",
+            "`/init`, che rigenera il CLAUDE.md con lo stato attuale"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "`/compact` libera contesto conservando un riassunto del lavoro fatto. `/clear` butterebbe via tutto, `--resume` riprende una sessione ma non la alleggerisce, `/init` genera istruzioni di progetto e non agisce sulla conversazione."
+        }
+      ]
+    },
+    {
+      "id": "m04-l2",
+      "titolo": "Settings, permessi e modalità headless",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#31-operating-it",
+      "corpo": "## CLAUDE.md dice cosa fare, settings.json decide cosa è permesso\nCLAUDE.md è testo che il modello legge e *di solito* segue. **settings.json** invece è configurazione che l'harness (il programma Claude Code) applica in modo deterministico: permessi, hook, variabili d'ambiente, modello. Se una cosa deve valere *sempre*, a prescindere da come il modello interpreta il prompt, il suo posto è settings.json.\n\n## I file di settings\n| Scope | File | Chi riguarda |\n|---|---|---|\n| User | `~/.claude/settings.json` | Tu, in tutti i progetti |\n| Shared project | `.claude/settings.json`, committato | Tutto il team |\n| Project local | `.claude/settings.local.json`, fuori da git | Tu, solo in questo progetto |\n| Managed | `managed-settings.json`, MDM o impostazioni server dell'organizzazione | Tutti quelli a cui l'organizzazione lo distribuisce |\n\nPrecedenza, dalla più alta: **managed**, poi gli argomenti da riga di comando (`--settings`), poi project local, poi shared project, infine user. Le liste (per esempio `permissions.allow`) invece si **uniscono** tra i livelli invece di sostituirsi. Nessun file personale può scavalcare una chiave managed: è proprio questo il senso delle managed settings per sicurezza e compliance.\n\nUn esempio di file di progetto per il repo dell'agente finanza:\n\n```json\n{\n  \"permissions\": {\n    \"allow\": [\"Bash(uv run pytest *)\", \"Bash(uv run ruff *)\"],\n    \"deny\": [\"Read(./.env)\", \"Read(./.env.*)\"]\n  },\n  \"env\": { \"TZ\": \"Europe/Rome\" }\n}\n```\n\nCommittandolo, tutti i colleghi ottengono gli stessi permessi e nessuno può far leggere a Claude il file con le credenziali di Scalable o ING. Se tu personalmente vuoi provare un modello diverso, lo metti in `.claude/settings.local.json` e la modifica resta tua.\n\n> ⚠️ Trappola d'esame: quando la domanda chiede come fare in modo che *tutto il team* ottenga un comportamento in modo affidabile, la risposta è sempre la configurazione di progetto committata (CLAUDE.md di progetto, `.claude/settings.json`, rules, plugin abilitato a livello di progetto). Mai le impostazioni utente di una sola persona.\n\n## Le sei permission mode\nUna **permission mode** stabilisce la linea di base di cosa Claude può fare senza chiederti conferma. Le regole `allow`/`ask`/`deny` si sommano sopra; le regole `deny` bloccano in qualunque modalità.\n\n| Mode | Comportamento | Adatta a |\n|---|---|---|\n| `default` | Chiede prima di modifiche e comandi | Codice delicato o sconosciuto |\n| `acceptEdits` | Accetta le modifiche ai file (e comandi comuni come `mkdir`, `mv`) senza chiedere | Iterare su codice che stai rivedendo |\n| `plan` | Esplora e pianifica, non modifica | Capire un codebase prima di cambiarlo |\n| `auto` | Un classificatore separato valuta ogni azione al posto tuo e blocca quelle rischiose | Task lunghi, meno interruzioni |\n| `dontAsk` | Nega tutto ciò che non è pre-approvato | CI e script blindati |\n| `bypassPermissions` | Salta i prompt | Solo container o VM isolati |\n\nNel terminale cambi modalità con `Shift+Tab`, all'avvio con `--permission-mode`, come default con `permissions.defaultMode`.\n\n> ⚠️ Trappola d'esame: `bypassPermissions` fuori da un ambiente isolato è sempre la risposta sbagliata. Non protegge da prompt injection né da azioni non volute. Se lo scenario è una pipeline CI dove nessuno può rispondere ai prompt, la scelta sensata è `dontAsk` con gli strumenti necessari pre-approvati.\n\n## Headless: Claude Code negli script e in CI\nCon `claude -p \"...\"` (o `--print`) Claude Code gira in modo **headless**, cioè non interattivo: esegue il compito ed esce. Per l'output leggibile da un programma:\n\n- `--output-format json` restituisce un oggetto con il testo in `result`, il `session_id` e metadati come il costo stimato;\n- `--output-format stream-json` emette JSON riga per riga mentre lavora;\n- `--json-schema` insieme a `json` vincola la risposta a uno schema, nel campo `structured_output`.\n\n```bash\ngit diff main | claude -p \"Elenca i bug evidenti in questo diff\" \\\n  --output-format json --allowedTools \"Read\" | jq -r '.result'\n```\n\nCon `--allowedTools` pre-approvi singoli strumenti, con `--permission-mode` imposti la linea di base. Puoi anche proseguire una conversazione headless con `--continue` o `--resume <session_id>`.\n\n> 💡 Usi tipici: review automatica dei PR, generazione di changelog, triage di errori di build. Il codice di uscita è 0 in caso di successo, così lo script può decidere cosa fare.\n\n## I comandi integrati da riconoscere\n`/init` (genera CLAUDE.md), `/memory` (file di memoria), `/permissions` (regole di permesso), `/model` (cambia modello), `/agents` (subagent), `/hooks` (hook configurati), `/mcp` (server MCP), `/plugin` (plugin e marketplace). All'esame compaiono come opzioni: devi sapere a cosa servono, non la loro interfaccia.\n\n> 🔧 Prova pratica: lancia `claude -p \"Riassumi il README\" --output-format json` nel repo dell'agente mail→calendario e guarda i campi del JSON. Poi esegui `/status` in una sessione interattiva per vedere quali file di settings sono stati caricati.\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| settings.json | Configurazione applicata dall'harness: permessi, hook, env, modello |\n| Managed settings | Settings imposte dall'organizzazione, non scavalcabili |\n| Permission mode | Linea di base di cosa Claude fa senza chiedere |\n| Allow / ask / deny rules | Regole puntuali per strumenti e comandi; `deny` vince sempre |\n| Headless mode | Esecuzione non interattiva con `claude -p` |\n| `--output-format json` / `stream-json` | Output leggibile da macchina, intero o in streaming |",
+      "punti_chiave": [
+        "CLAUDE.md è un'indicazione per il modello; settings.json è applicato dall'harness.",
+        "Precedenza: managed > riga di comando > project local > shared project > user.",
+        "Sei permission mode: default, acceptEdits, plan, auto, dontAsk, bypassPermissions.",
+        "`bypassPermissions` solo in ambienti isolati; in CI preferisci `dontAsk` con strumenti pre-approvati.",
+        "`claude -p` con `--output-format json` o `stream-json` serve per script e CI."
+      ],
+      "quiz": [
+        {
+          "id": "m04-l2-q1",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Il team vuole che nessuno, con nessuna configurazione personale, possa far leggere a Claude i file `.env`. Qual è il posto giusto per la regola?",
+          "opzioni": [
+            "Una riga in CLAUDE.md di progetto: «Non leggere mai i file .env»",
+            "Una regola `deny` nelle impostazioni utente di ciascun sviluppatore",
+            "Una regola `deny` in `.claude/settings.json` committato o nelle managed settings",
+            "Un rules file con `paths: [\".env\"]` che vieta la lettura"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Una regola `deny` è applicata in modo deterministico dall'harness e blocca in ogni permission mode; nel file di progetto committato vale per tutto il team, nelle managed settings non è scavalcabile. CLAUDE.md e rules sono istruzioni per il modello, non garanzie; le impostazioni utente dipendono da ogni singola persona."
+        },
+        {
+          "id": "m04-l2-q2",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Una pipeline CI lancia Claude Code per correggere errori di lint. Nessuno può rispondere ai prompt di permesso e il job non deve fare nulla oltre a ciò che è previsto. Quale configurazione scegli?",
+          "opzioni": [
+            "`--permission-mode bypassPermissions`, così il job non si blocca mai",
+            "`--permission-mode dontAsk` con gli strumenti necessari pre-approvati",
+            "`--permission-mode plan`, che impedisce qualsiasi modifica rischiosa",
+            "Modalità `default`, lasciando che i prompt scadano da soli"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "`dontAsk` nega tutto ciò che non è pre-approvato: ideale per CI bloccata. `bypassPermissions` è solo per ambienti isolati e non protegge da azioni indesiderate; `plan` non modifica nulla, quindi non correggerebbe il lint; `default` resterebbe in attesa di conferme."
+        },
+        {
+          "id": "m04-l2-q3",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Il `.claude/settings.json` committato imposta il modello Sonnet. Tu vuoi provare Opus solo per te, solo in questo progetto. Dove imposti la chiave `model`?",
+          "opzioni": [
+            "In `.claude/settings.local.json`",
+            "In `~/.claude/settings.json`",
+            "Nel `.claude/settings.json` committato, in un branch personale",
+            "Nelle managed settings, chiedendo all'amministratore"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Il file project local ha precedenza sul file di progetto condiviso e resta fuori da git: è fatto per le eccezioni personali. Il file utente ha precedenza più bassa di quello di progetto, quindi sarebbe ignorato; modificare il file condiviso o le managed settings colpirebbe altri."
+        },
+        {
+          "id": "m04-l2-q4",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Uno script deve lanciare Claude Code per riassumere un diff e poi leggere il risultato con `jq`. Quale combinazione è corretta?",
+          "opzioni": [
+            "`claude --continue` con l'output rediretto su file",
+            "`claude -p \"...\" --output-format json`, leggendo il campo `result`",
+            "`claude -p \"...\"` e un parsing con espressioni regolari del testo",
+            "`claude --permission-mode auto` in una sessione interattiva"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "La modalità headless (`-p`) con `--output-format json` produce un oggetto con il testo in `result` e metadati come `session_id`. `--continue` da solo apre una sessione interattiva; il testo libero è fragile da parsare; una sessione interattiva non è adatta a uno script."
+        }
+      ]
+    },
+    {
+      "id": "m04-l3",
+      "titolo": "Scegliere l'estensione giusta",
+      "minuti": 30,
+      "fonte": "https://github.com/preporato/claude-certification-guide/blob/main/ccdv-f/guide.md#32-choosing-an-extension",
+      "corpo": "## Il problema: troppi modi per estendere Claude Code\nClaude Code offre sette meccanismi di estensione e l'esame ti chiede di scegliere **il più leggero che risolve il problema**. Per scegliere bene devi farti due domande: *chi o cosa lo attiva?* e *deve succedere sempre, in modo deterministico, o è un'indicazione per il modello?*\n\n| Meccanismo | Cos'è | Chi lo attiva | Quando sceglierlo |\n|---|---|---|---|\n| CLAUDE.md / rules file | Istruzioni caricate ogni sessione (o per percorsi) | Sempre presenti | Convenzioni sempre valide |\n| Skill | Cartella con `SKILL.md` e file di supporto | Claude quando è pertinente, o tu con `/nome` | Know-how e procedure ripetibili |\n| Slash command | Prompt salvato richiamato a mano | Tu | Routine che vuoi avviare deliberatamente |\n| Subagent | Agente con contesto, prompt e strumenti propri | Claude delega, o tu lo nomini | Isolare o parallelizzare un tipo di lavoro |\n| Hook | Comando eseguito a un evento del ciclo di vita | L'harness, sempre | Ciò che deve succedere ogni volta |\n| MCP server | Strumenti e dati tramite protocollo | Claude chiama i tool | Capacità condivise tra client e superfici |\n| Plugin | Pacchetto di skill, agent, hook, MCP con manifest | Installazione da marketplace | Distribuire un setup a molti, con versioni |\n\n## Skill\nUna **skill** è una cartella `.claude/skills/<nome>/SKILL.md` (di progetto) o `~/.claude/skills/<nome>/SKILL.md` (personale). Il frontmatter contiene `name` e soprattutto `description`: è la descrizione che Claude vede sempre nel contesto e usa per decidere quando caricarla. Il corpo, con eventuali script e file di riferimento, entra nel contesto **solo quando la skill viene usata**. Questo meccanismo si chiama *progressive disclosure* e rende le skill economiche: puoi averne tante senza pagare token finché non servono.\n\nEsempio: una skill `riconcilia-amex` che spiega passo passo come confrontare l'estratto conto Amex con le transazioni ING, con uno script Python allegato. Claude la carica quando chiedi \"controlla le spese di novembre\", oppure la lanci tu con `/riconcilia-amex`.\n\nGli **slash command** personalizzati (`.claude/commands/*.md`) sono stati fusi nelle skill: continuano a funzionare e si invocano con `/nome`. Se vuoi che una procedura parta *solo* quando la chiedi tu (per esempio un deploy), nella skill imposti `disable-model-invocation: true`.\n\n## Subagent\nUn **subagent** è un file Markdown in `.claude/agents/` (o `~/.claude/agents/`) con frontmatter `name`, `description` e opzionalmente `tools` e `model`; il corpo diventa il suo system prompt. Il punto chiave è che **lavora in un contesto separato** e restituisce al thread principale solo un riassunto.\n\n```markdown\n---\nname: log-analyzer\ndescription: Analizza log lunghi e riporta solo errori e cause probabili. Usalo per output di test o di cron.\ntools: Read, Grep, Glob\nmodel: haiku\n---\nLeggi i log indicati, raggruppa gli errori per causa e restituisci al massimo 10 righe.\n```\n\nQuando il job notturno dell'agente mail→calendario produce 5.000 righe di log, delegare a questo subagent evita di riempire il contesto principale. Puoi anche usare un modello più economico per lavoro di routine. Il comando `/agents` aiuta a gestirli.\n\n## Hook\nUn **hook** è un comando che l'harness esegue a un evento preciso: `PreToolUse` (prima di uno strumento), `PostToolUse` (dopo), `UserPromptSubmit`, `SessionStart`, `Stop` e altri. Si configura nella chiave `hooks` di settings.json:\n\n```json\n{\n  \"hooks\": {\n    \"PostToolUse\": [\n      { \"matcher\": \"Edit|Write\",\n        \"hooks\": [ { \"type\": \"command\", \"command\": \"uv run ruff format .\" } ] }\n    ]\n  }\n}\n```\n\nUn hook `PreToolUse` può **bloccare** un'azione: se il comando esce con codice 2, l'azione viene fermata e il messaggio su stderr arriva a Claude come motivazione.\n\n> ⚠️ Trappola d'esame: \"aggiungi a CLAUDE.md *formatta sempre il codice dopo ogni modifica*\". È la *prompt-guarantee trap*: un'istruzione nel prompt è una richiesta, non una garanzia. Se qualcosa deve succedere ogni volta (formattare, bloccare la scrittura su `.env`, loggare ogni comando), serve un hook.\n\n## MCP server\nUn **MCP server** espone strumenti e dati tramite il Model Context Protocol. Si sceglie quando la capacità deve essere riusata su più client e superfici (Claude Code, Claude Desktop, la tua app). In un progetto, i server condivisi si dichiarano in `.mcp.json` committato. Non tutto però deve passare da MCP: se ti serve solo una procedura, una skill è più leggera (trappola *everything-through-MCP*).\n\n## Plugin\nUn **plugin** è un pacchetto che raccoglie skill, subagent, hook e server MCP, con un manifest in `.claude-plugin/plugin.json` (nome, versione, descrizione). Si installa da un **marketplace**, cioè un catalogo di plugin, con `/plugin`. Se installato a livello di progetto finisce nel `.claude/settings.json` committato, così ogni collega lo ha abilitato. È la scelta giusta quando lo stesso setup deve arrivare a molti progetti e molte persone, con versioni e aggiornamenti.\n\n> 💡 Regola pratica: convenzione → rules file; procedura → skill; isolare contesto → subagent; \"deve succedere sempre\" → hook; capacità condivisa tra client → MCP; distribuire tutto a più team → plugin.\n\n> 🔧 Prova pratica: trasforma un tuo prompt ricorrente in una skill di progetto e aggiungi un hook `PostToolUse` che esegue i test dopo ogni modifica. Verifica con `/hooks` che sia attivo.\n\n### Glossario d'esame\n| Termine | Significato |\n|---|---|\n| Skill | Istruzioni e file in `SKILL.md`, caricati quando pertinenti o con `/nome` |\n| Progressive disclosure | Solo la descrizione è sempre nel contesto; il corpo arriva quando serve |\n| Subagent | Agente con contesto, prompt e strumenti propri; restituisce un riassunto |\n| Hook | Comando deterministico eseguito a un evento (`PreToolUse`, `PostToolUse`...) |\n| Matcher | Filtro che decide a quali strumenti si applica un hook |\n| Plugin / manifest | Pacchetto distribuibile; `.claude-plugin/plugin.json` lo descrive |\n| Marketplace | Catalogo da cui si installano i plugin |",
+      "punti_chiave": [
+        "Scegli il meccanismo più leggero che risolve il problema.",
+        "Convenzione: rules file. Procedura ripetibile: skill. Lavoro da isolare: subagent.",
+        "Ciò che deve succedere sempre: hook, non un'istruzione nel prompt.",
+        "Capacità condivisa tra client: MCP server.",
+        "Setup da distribuire a molti team con versioni: plugin da marketplace."
+      ],
+      "quiz": [
+        {
+          "id": "m04-l3-q1",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Dopo ogni modifica a un file Python vuoi che venga eseguito `ruff format`, senza eccezioni. Quale meccanismo usi?",
+          "opzioni": [
+            "Una riga in CLAUDE.md di progetto che chiede di formattare sempre",
+            "Una skill `formatta` con una descrizione chiara",
+            "Un hook `PostToolUse` con matcher `Edit|Write`",
+            "Un subagent dedicato alla formattazione"
+          ],
+          "corrette": [
+            2
+          ],
+          "spiegazione": "Ciò che deve succedere ogni volta richiede un hook: lo esegue l'harness, non il modello. CLAUDE.md e skill sono indicazioni che il modello può non seguire; un subagent isola lavoro ma non garantisce che venga invocato a ogni modifica."
+        },
+        {
+          "id": "m04-l3-q2",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Hai una procedura in 8 passi per riconciliare gli estratti conto, con uno script Python di supporto. Vuoi che Claude la usi quando l'argomento è pertinente e che tu possa lanciarla per nome. Cosa crei?",
+          "opzioni": [
+            "Una skill in `.claude/skills/riconcilia/SKILL.md` con lo script nella stessa cartella",
+            "Un rules file in `.claude/rules/riconcilia.md` senza `paths`",
+            "Un hook `UserPromptSubmit` che inietta la procedura in ogni prompt",
+            "Un MCP server che espone la procedura come tool"
+          ],
+          "corrette": [
+            0
+          ],
+          "spiegazione": "Una skill porta istruzioni e file di supporto, viene caricata quando è pertinente e si invoca con `/riconcilia`. Il rules file senza `paths` caricherebbe sempre 8 passi inutili; l'hook inietterebbe testo in ogni prompt; un MCP server è sproporzionato per una procedura locale."
+        },
+        {
+          "id": "m04-l3-q3",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "Durante una sessione devi analizzare 5.000 righe di log di un job notturno, ma ti interessa solo l'elenco delle cause d'errore. Qual è l'estensione più adatta?",
+          "opzioni": [
+            "Incollare i log nella conversazione e poi usare `/compact`",
+            "Un subagent con strumenti di sola lettura che restituisce un riassunto",
+            "Un hook `Stop` che cancella i log alla fine del turno",
+            "Un plugin che contiene i log come risorsa"
+          ],
+          "corrette": [
+            1
+          ],
+          "spiegazione": "Il subagent lavora in un contesto separato e restituisce al thread principale solo il riassunto, quindi i log non lo inquinano. Incollarli e compattare spreca contesto e perde dettaglio; un hook non analizza nulla; un plugin serve a distribuire configurazioni."
+        },
+        {
+          "id": "m04-l3-q4",
+          "dominio": "d3",
+          "tipo": "singola",
+          "domanda": "La tua azienda ha 12 team che devono usare le stesse skill, gli stessi subagent di review e gli stessi hook di sicurezza, con aggiornamenti versionati. Cosa proponi?",
+          "opzioni": [
+            "Un CLAUDE.md molto dettagliato da copiare in ogni repository",
+            "Chiedere a ogni sviluppatore di copiare i file in `~/.claude/`",
+            "Un MCP server centrale che espone skill, agent e hook",
+            "Un plugin con manifest, pubblicato in un marketplace interno"
+          ],
+          "corrette": [
+            3
+          ],
+          "spiegazione": "Un plugin raggruppa skill, subagent, hook e server MCP con un manifest e versioni, e si installa da un marketplace. Copiare file a mano non scala e non versiona; la config personale non è affidabile per il team; MCP espone strumenti, non distribuisce hook e subagent."
+        }
+      ]
+    }
+  ],
+  "flashcard": [
+    {
+      "fronte": "In che ordine vengono letti i livelli di CLAUDE.md e come si combinano?",
+      "retro": "Managed policy, user, project, local (CLAUDE.local.md). Si concatenano, non si sovrascrivono: i più vicini alla cartella di lavoro vengono letti per ultimi."
+    },
+    {
+      "fronte": "A cosa serve il campo `paths` in un rules file?",
+      "retro": "Fa caricare la regola solo quando Claude lavora su file che corrispondono ai pattern, risparmiando contesto nelle altre sessioni."
+    },
+    {
+      "fronte": "Precedenza dei file di settings (dalla più alta)",
+      "retro": "Managed, riga di comando (`--settings`), project local (`.claude/settings.local.json`), shared project (`.claude/settings.json`), user (`~/.claude/settings.json`). Le liste come `permissions.allow` si uniscono."
+    },
+    {
+      "fronte": "Le sei permission mode",
+      "retro": "`default`, `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions`. Quest'ultima solo in container o VM isolati."
+    },
+    {
+      "fronte": "Cosa fa `claude -p` con `--output-format json`?",
+      "retro": "Esegue Claude Code in modo headless e restituisce un JSON con il testo in `result`, il `session_id` e metadati; `stream-json` emette eventi riga per riga."
+    },
+    {
+      "fronte": "Skill: cosa resta sempre nel contesto e cosa no?",
+      "retro": "Nel contesto c'è solo nome e `description`; il corpo e i file di supporto si caricano quando la skill viene usata (progressive disclosure)."
+    },
+    {
+      "fronte": "Quando un hook invece di un'istruzione in CLAUDE.md?",
+      "retro": "Quando qualcosa deve succedere ogni volta in modo deterministico: l'hook lo esegue l'harness. Exit code 2 in un `PreToolUse` blocca l'azione."
+    },
+    {
+      "fronte": "Qual è il vantaggio principale di un subagent?",
+      "retro": "Lavora in un contesto separato, con prompt e strumenti propri, e restituisce solo un riassunto al thread principale."
+    },
+    {
+      "fronte": "Dove sta il manifest di un plugin e cosa contiene un plugin?",
+      "retro": "In `.claude-plugin/plugin.json`. Il plugin raggruppa skill, subagent, hook e server MCP e si installa da un marketplace."
+    }
+  ],
+  "quiz_modulo": [
+    {
+      "id": "m04-qm-q1",
+      "dominio": "d3",
+      "tipo": "singola",
+      "domanda": "Un nuovo collega lamenta che Claude Code non segue la convenzione «usa sempre uv, mai pip». Tu l'hai scritta mesi fa nel tuo `~/.claude/CLAUDE.md`. Qual è la correzione?",
+      "opzioni": [
+        "Chiedere al collega di copiarla nel suo `~/.claude/CLAUDE.md`",
+        "Spostarla nel CLAUDE.md di progetto committato",
+        "Metterla in `CLAUDE.local.md` e fare commit di quel file",
+        "Aggiungere un hook `SessionStart` che stampa la convenzione"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Una convenzione di team va nella configurazione di progetto committata. Le copie personali non sono affidabili; `CLAUDE.local.md` è per definizione personale e fuori da git; un hook che stampa testo non è il meccanismo pensato per le convenzioni."
+    },
+    {
+      "id": "m04-qm-q2",
+      "dominio": "d3",
+      "tipo": "multipla",
+      "domanda": "Quali di queste configurazioni arrivano a tutto il team senza che ogni persona debba fare qualcosa di diverso dal clonare il repository e accettare la fiducia nella cartella? Scegli 2 risposte.",
+      "opzioni": [
+        "Un rules file in `.claude/rules/` committato",
+        "Una regola `allow` in `.claude/settings.local.json`",
+        "Un hook in `.claude/settings.json` committato",
+        "Una skill in `~/.claude/skills/`",
+        "Un'istruzione in `CLAUDE.local.md`"
+      ],
+      "corrette": [
+        0,
+        2
+      ],
+      "spiegazione": "Rules file e `.claude/settings.json` committati fanno parte del repository, quindi li riceve chiunque lo cloni. Il file `settings.local.json` e `CLAUDE.local.md` sono personali e fuori da git; `~/.claude/skills/` è nella home di una sola persona."
+    },
+    {
+      "id": "m04-qm-q3",
+      "dominio": "d3",
+      "tipo": "singola",
+      "domanda": "Vuoi impedire a Claude di eseguire `git push --force` in qualunque situazione, anche se il modello fosse convinto che serva. Quale opzione è la più robusta?",
+      "opzioni": [
+        "Un hook `PreToolUse` sul tool Bash che esce con codice 2 quando il comando contiene `push --force`",
+        "Un'istruzione in maiuscolo nel CLAUDE.md di progetto",
+        "Una skill che spiega la politica di branch del team",
+        "Passare alla permission mode `acceptEdits`"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "Un hook `PreToolUse` che esce con codice 2 blocca l'azione in modo deterministico (anche una regola `deny` funzionerebbe). Istruzioni e skill sono indicazioni per il modello; `acceptEdits` riguarda le modifiche ai file e non impedisce comandi."
+    },
+    {
+      "id": "m04-qm-q4",
+      "dominio": "d3",
+      "tipo": "singola",
+      "domanda": "Uno sviluppatore propone di usare `bypassPermissions` sul proprio portatile per «andare più veloce» mentre lavora sul repository di produzione. Qual è la risposta corretta?",
+      "opzioni": [
+        "Va bene se aggiunge regole `allow` per i comandi più usati",
+        "Va bene purché lavori in un branch separato",
+        "Va bene se attiva anche un hook di logging",
+        "Va evitato: `bypassPermissions` va usato solo in container o VM isolati"
+      ],
+      "corrette": [
+        3
+      ],
+      "spiegazione": "`bypassPermissions` salta i controlli e non protegge da prompt injection o azioni indesiderate: va usato solo in ambienti isolati. In modalità bypass le regole `allow` non aggiungono nulla, un branch non isola il sistema, un log registra i danni ma non li previene. Per meno interruzioni c'è la modalità `auto`."
+    },
+    {
+      "id": "m04-qm-q5",
+      "dominio": "d3",
+      "tipo": "singola",
+      "domanda": "Vuoi che Claude esplori un codebase sconosciuto e proponga un piano di refactoring, senza toccare alcun file. Quale permission mode scegli?",
+      "opzioni": [
+        "`acceptEdits`",
+        "`dontAsk`",
+        "`plan`",
+        "`auto`"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "`plan` esplora e pianifica senza modificare. `acceptEdits` accetta modifiche, `dontAsk` nega ciò che non è pre-approvato ma non è pensata per l'esplorazione, `auto` lascia a un classificatore decisioni che includono modifiche."
+    },
+    {
+      "id": "m04-qm-q6",
+      "dominio": "d3",
+      "tipo": "multipla",
+      "domanda": "Quali affermazioni sulle skill di Claude Code sono corrette? Scegli 2 risposte.",
+      "opzioni": [
+        "Il corpo di ogni skill è caricato nel contesto all'inizio di ogni sessione",
+        "Claude usa la `description` per decidere quando caricare una skill",
+        "Una skill garantisce che un'azione venga eseguita a ogni modifica di file",
+        "Una skill si può invocare direttamente con `/nome-skill`",
+        "Una skill è utilizzabile solo se distribuita tramite plugin"
+      ],
+      "corrette": [
+        1,
+        3
+      ],
+      "spiegazione": "La `description` è sempre visibile e guida la scelta; si può anche invocare la skill per nome. Il corpo si carica solo quando serve (progressive disclosure); una skill non è deterministica come un hook; può vivere in `.claude/skills/` o `~/.claude/skills/` senza plugin."
+    },
+    {
+      "id": "m04-qm-q7",
+      "dominio": "d3",
+      "tipo": "singola",
+      "domanda": "Un server che espone le API interne di prenotazione sale deve essere usato da Claude Code, da Claude Desktop e da un'app interna. Quale meccanismo è adatto?",
+      "opzioni": [
+        "Una skill con le istruzioni per chiamare le API via curl",
+        "Un MCP server che espone strumenti per le prenotazioni",
+        "Un hook `PreToolUse` che inoltra le richieste",
+        "Un rules file con la documentazione delle API"
+      ],
+      "corrette": [
+        1
+      ],
+      "spiegazione": "Una capacità condivisa tra più client e superfici è il caso d'uso di MCP. Una skill vale solo dove è installata; un hook reagisce a eventi, non espone strumenti; un rules file è testo, non una capacità."
+    },
+    {
+      "id": "m04-qm-q8",
+      "dominio": "d3",
+      "tipo": "singola",
+      "domanda": "In un job notturno vuoi lanciare Claude Code, ottenere un elenco di funzioni in un formato garantito e farlo leggere a uno script. Cosa usi?",
+      "opzioni": [
+        "`claude -p` con `--output-format json` e `--json-schema`, leggendo `structured_output`",
+        "`claude --continue` con un prompt che chiede «rispondi solo in JSON»",
+        "`claude -p` con output testuale e parsing riga per riga",
+        "Una sessione interattiva in `auto` con output copiato a mano"
+      ],
+      "corrette": [
+        0
+      ],
+      "spiegazione": "`--json-schema` con output JSON vincola la risposta allo schema nel campo `structured_output`. Chiedere JSON nel prompt non è una garanzia; il parsing di testo libero è fragile; una sessione interattiva non è automatizzabile."
+    },
+    {
+      "id": "m04-qm-q9",
+      "dominio": "d3",
+      "tipo": "singola",
+      "domanda": "Hai un subagent `log-analyzer` con `tools: Read, Grep, Glob` e `model: haiku`. Qual è l'effetto principale di questa definizione?",
+      "opzioni": [
+        "Il subagent condivide il contesto della conversazione principale ma con meno strumenti",
+        "Il subagent può modificare file purché usi Haiku",
+        "Il subagent lavora in un contesto proprio, solo in lettura, con un modello più economico",
+        "Il subagent viene eseguito come hook a ogni chiamata di Grep"
+      ],
+      "corrette": [
+        2
+      ],
+      "spiegazione": "Un subagent ha contesto, strumenti e modello propri: qui solo lettura e Haiku, adatto a lavoro di routine. Non condivide la storia della conversazione, non può modificare file senza strumenti di scrittura e non è un hook."
+    }
+  ]
+}
